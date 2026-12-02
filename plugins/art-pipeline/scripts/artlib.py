@@ -191,6 +191,24 @@ def sha(path):
     return h.hexdigest()
 
 
+def read_json(fh):
+    """json.load that accepts stray characters after the closing brace. Two sessions writing the same ledger at once
+    left `{...}garbage`, which json.load refuses; the first complete document is the data, so read that."""
+    text = fh.read().lstrip("﻿").lstrip()
+    value, _end = json.JSONDecoder().raw_decode(text)
+    return value
+
+
+def write_json_atomic(path, text):
+    """Writes the whole file or none of it: a temp file in the same folder, then a rename, so a reader or a second
+    writer never meets a half-written or interleaved file."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
 def registry_dir():
     """Per-user list of the repos each session has acted in, so the Stop gate checks every one of
     them and not only the session's working directory. Protected like the ledger."""
@@ -202,13 +220,11 @@ def register_repo(session_id, root):
     p += ".repos.json"
     try:
         with open(p, "r", encoding="utf-8") as fh:
-            roots = json.load(fh)
+            roots = read_json(fh)
     except (OSError, ValueError):
         roots = []
     if root not in roots:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(roots + [root]))
+        write_json_atomic(p, json.dumps(roots + [root]))
         _baseline_new_repo(session_id, root)
 
 
@@ -227,7 +243,7 @@ def registered_repos(session_id):
     p = os.path.join(registry_dir(), (re.sub(r"[^A-Za-z0-9_.-]", "_", session_id or "") or "nosession") + ".repos.json")
     try:
         with open(p, "r", encoding="utf-8") as fh:
-            roots = json.load(fh)
+            roots = read_json(fh)
     except (OSError, ValueError):
         return []
     return [i for i in (repo_info(r) for r in roots if isinstance(r, str) and os.path.isdir(r)) if i]
@@ -242,7 +258,7 @@ def load_ledger(path):
     if not os.path.exists(path):
         return new_ledger("")
     with open(path, "r", encoding="utf-8") as fh:
-        led = json.load(fh)
+        led = read_json(fh)
     if not isinstance(led, dict) or not isinstance(led.get("seen"), list):
         raise ValueError("ledger %s has the wrong shape" % path)
     led.setdefault("baseline", dict(led.get("known") or {}))   # a ledger from before `baseline` existed
@@ -280,10 +296,16 @@ def foreign_claims(gitdir, session_id, led):
             continue
         try:
             with open(p, "r", encoding="utf-8") as fh:
-                theirs.update(json.load(fh).get("mine") or [])
+                theirs.update(read_json(fh).get("mine") or [])
         except (OSError, ValueError, AttributeError) as exc:
             bad.append("session ledger %s unreadable, its files are not excluded (%s)" % (f, exc))
     return theirs - mine, bad
+
+
+def is_importer_sidecar(rel):
+    """A Unity .meta file: the Editor rewrites these on every import, in whichever checkout it has open, so a dirty one
+    says nothing about who changed it. It counts as this session's only when the session wrote it with Edit or Write."""
+    return rel.lower().endswith(".meta")
 
 
 def claim_changed(root, gitdir, session_id, led):
@@ -298,7 +320,7 @@ def claim_changed(root, gitdir, session_id, led):
     new = []
     for n in changed_files(root, led["start"], led.get("began") or 0):
         a = os.path.join(root, n)
-        if n in foreign or not os.path.isfile(a) or os.path.getmtime(a) < t0 - 1 or base.get(n) == sha(a):
+        if n in foreign or is_importer_sidecar(n) or not os.path.isfile(a) or os.path.getmtime(a) < t0 - 1 or base.get(n) == sha(a):
             continue
         new.append(n)
     claim(led, new)
@@ -315,9 +337,7 @@ def changed_art(root, cfg):
 
 
 def save_ledger(path, led):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(led, separators=(",", ":")))
+    write_json_atomic(path, json.dumps(led, separators=(",", ":")))
 
 
 def norm(p):
@@ -338,7 +358,7 @@ def load_records(root, cfg, suffix=".review.json"):
             if f.endswith(suffix):
                 try:
                     with open(os.path.join(d, f), "r", encoding="utf-8") as fh:
-                        r = json.load(fh)
+                        r = read_json(fh)
                     if not isinstance(r, dict):
                         raise ValueError("not an object")
                     recs.append(r)
@@ -535,7 +555,9 @@ def evaluate(root, gitdir, session_id):
     base = led.get("baseline") or {}
     foreign, fbad = foreign_claims(gitdir, session_id, led)   # another session's art is that session's to review
     bad = bad + fbad
+    mine = set(led.get("mine") or [])
     names = [n for n in changed_files(root, led["start"], led.get("began") or 0) if n not in foreign
+             and (n in mine or not is_importer_sidecar(n))
              and not (n in base and os.path.isfile(os.path.join(root, n)) and sha(os.path.join(root, n)) == base[n])]
     for m in names:
         if is_model(m, cfg) and os.path.isfile(os.path.join(root, m)):

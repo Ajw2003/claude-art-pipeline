@@ -129,8 +129,10 @@ def event_gate():
     notes = ["art-pipeline: " + pr[0] for m, st, pr in res if st == "timeout"]
     unapproved = [m for m, st, _ in res if st == "unapproved"]
     if unapproved:
+        shown = unapproved[:8]
+        more = " and %d more (python review.py status lists all)" % (len(unapproved) - 8) if len(unapproved) > 8 else ""
         notes.append("art-pipeline: UNATTENDED run - made without a human-approved spec, for review in the "
-                     "morning: " + ", ".join(unapproved))
+                     "morning: " + ", ".join(shown) + more)
     if waived:
         notes.append("art-pipeline: WAIVED review for: " + ", ".join(waived))
     path = artlib.ledger_path(gitdir, p.get("session_id"))

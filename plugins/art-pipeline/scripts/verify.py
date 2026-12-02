@@ -732,6 +732,7 @@ try:
     t0 = time.time()
     write(d, "Assets/Anim/hero.controller", "ctrl", mtime=t0 - 100)
     write(d, "Assets/Anim/hero.controller.meta", "guid 1, loop on", mtime=t0 - 100)
+    hook("pre", d, {"tool_name": "Write", "tool_input": {"file_path": os.path.join(d, "Assets/Anim/hero.controller.meta")}})  # the session wrote it itself
     _, o = gate(d)
     r = o.get("reason", "")
     report(o.get("decision") == "block" and "hero.controller (frame sheets)" in r
@@ -959,6 +960,34 @@ try:
     write(other, "art/mine.fbx", "made after the baseline")
     rc4, out4, _ = hook("gate", home, session="two")
     report("art/mine.fbx" in out4 and "theirs.fbx" not in out4, "gate: art made in that repo afterwards is listed")
+
+    # Unity rewrites .meta files in the open checkout on every import. A .meta the session did not write itself is the
+    # Editor's, so the gate never lists it (five of them blocked a session that had not touched them), while one the session
+    # wrote with Write/Edit still counts.
+    d = mkrepo(art=False)
+    write(d, "Assets/Anim/hero.controller.meta", "guid 1")
+    sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "meta")
+    hook("start", d, session="ed")
+    t1 = time.time()
+    write(d, "Assets/Anim/hero.controller.meta", "rewritten by the Editor", mtime=t1 + 5)
+    hook("after", d, {"tool_name": "Bash", "tool_input": {"command": "unity command recompile"}}, session="ed")
+    rc, out, _ = hook("gate", d, session="ed")
+    report(rc == 0 and "hero.controller" not in out, "gate: a .meta the Editor rewrote is not listed as this session's")
+
+    # Two sessions writing one ledger left `{...}garbage` that json.load refused, so the other session's claims were lost
+    # and its files were blamed on this one. The first complete document is read, and ledgers are written by rename.
+    d = mkrepo(art=True)
+    hook("start", d, session="aa")
+    gitdir = os.path.join(d, ".git", "art-pipeline")
+    lp = os.path.join(gitdir, "aa.json")
+    with open(lp, "a", encoding="utf-8") as fh:
+        fh.write("}" + chr(10) + " garbage")
+    rc, out, _ = hook("gate", d, session="aa")
+    report(rc == 0 and "unreadable" not in out, "gate: a ledger with stray characters after its closing brace is still read")
+    save_py = [sys.executable, "-c", "import sys,json;sys.path.insert(0,r%r);import artlib;artlib.save_ledger(sys.argv[1],artlib.new_ledger('x'))" % os.path.dirname(HOOK), lp]
+    run(save_py)
+    report(not glob.glob(os.path.join(gitdir, "*.tmp")) and json.load(open(lp, encoding="utf-8"))["start"] == "x",
+           "gate: a ledger is saved by rename, leaving no temp file and a whole document")
 
     # Commits that ARRIVE after the session starts (a merge, a fast-forward pull) are another branch's work, not this session's, however
     # many art files they carry. Only a commit the session itself makes is its work.
