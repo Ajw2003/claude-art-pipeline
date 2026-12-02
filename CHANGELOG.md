@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.3 - 2026-12-01
+
+The Stop gate no longer blames a session for files it did not write.
+
+- **Unity `.meta` files are the Editor's unless this session wrote them.** The Editor rewrites them on every import in
+  whichever checkout is open, so five `Animations/*.fbx.meta` files kept blocking a session that never touched them.
+  A `.meta` is now listed only when this session wrote it with Write or Edit; a Bash call no longer claims one.
+- **A ledger with stray characters after its closing brace is read, not refused.** Two sessions writing one ledger at
+  once left `{...}garbage`; the unreadable ledger lost its claims and its files were blamed on the other session.
+- **Ledgers and the repo registry are saved by rename**, so a second writer never leaves half a file.
+- **The unattended notice lists eight files and a count**, not every material and script.
+- Three new checks in `verify.py` (125 of 126 pass; "run.sh start with a real interpreter" fails the same way on 0.11.2).
+
 ## 0.11.2 - 2026-11-25
 
 Art is now tied to the session that made it. Working on a castle no longer gets the loot session's models listed,
