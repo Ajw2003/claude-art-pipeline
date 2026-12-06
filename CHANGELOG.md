@@ -29,6 +29,7 @@
 - approve.py grant no longer fails or hides the written approval when one session ledger is unreadable: it names the bad ledger and tells the human to commit the approval before starting Claude (review batch 15 finding 23).
 - verify.py: scratch repos ignore the user's git config and any outer GIT_DIR, a failed git call prints git's own message, an aborted run says which check it stopped after, and the doc_check timeout test no longer needs a Unix sleep command (review batch 16 findings 20, 22 partly, 23).
 - angle_sheets.py: a partial --only run keeps the other clips and their numbering, clip names are made file-safe, the agent turn of the last clip no longer leaks into the next file, unused agent_yaw keys and a missing AGENT_YAW are reported (Blender part UNTESTED, syntax-checked only). angle-review-sheets SKILL.md: runnable commands with the BPY_PYTHON interpreter, an --out warning, and the step that records the verdict with the gate (review batch 16 findings 2, 7, 13-16, 18).
+- angle_sheets.py: exactly-one-armature and visible-mesh checks, rig-mismatch exit with bone names, meshes inside a clip file hidden, sorted model glob, cached font with a size-honouring fallback and a NOTE, frame rate from config or the scene (Blender part UNTESTED, syntax-checked only) (review batch 16 findings 8, 10, 11, 12, 17).
 
 ## 0.11.3 - 2026-12-01
 

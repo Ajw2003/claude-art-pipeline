@@ -14,6 +14,7 @@ top to bottom, then the next column to the right). The last line is RESULT <Char
 """
 
 import argparse
+import functools
 import glob
 import importlib.util
 import json
@@ -62,6 +63,9 @@ def find_blend(character):
     hits = glob.glob(os.path.join(CFG["_base"], CFG["model_glob"].replace("{character}", character)))
     if not hits:
         sys.exit(f"no model for {character} matching {CFG['model_glob']}")
+    hits = sorted(hits)
+    if len(hits) > 1:
+        print(f"NOTE {character}: {len(hits)} files match {CFG['model_glob']}; using {hits[0]}", flush=True)
     return hits[0]
 
 
@@ -160,7 +164,13 @@ def render_tile(path):
 def clip_actions(fbx):
     before_objects, before_actions = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=fbx)
-    source = next(o for o in bpy.data.objects if o not in before_objects and o.type == "ARMATURE")
+    new = [o for o in bpy.data.objects if o not in before_objects]
+    for o in new:
+        if o.type != "ARMATURE":
+            o.hide_render = True   # a mesh inside a clip file must not draw at the origin of every tile
+    source = next((o for o in new if o.type == "ARMATURE"), None)
+    if source is None:
+        sys.exit(f"{fbx}: the file holds no armature (import failed or it has no skeleton)")
     actions = [a for a in bpy.data.actions if a not in before_actions]
     return source, actions
 
@@ -195,8 +205,15 @@ def main():
         sys.exit(f"{args.character} has no clip files")
 
     bpy.ops.wm.open_mainfile(filepath=find_blend(args.character))
-    model = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    global FPS
+    FPS = int(CFG.get("fps") or bpy.context.scene.render.fps or 30)   # video speed and agent-turn timing follow the clips' rate
+    armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+    if len(armatures) != 1:
+        sys.exit(f"{args.character}: the model file must hold exactly one armature, it holds {len(armatures)}")
+    model = armatures[0]
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.hide_render]
+    if not meshes:
+        sys.exit(f"{args.character}: the model file holds no visible mesh to draw")
     floor, cam = set_up_scene(model, meshes, VIDEO_SIZE)
     for pb in model.pose.bones:
         pb.rotation_mode = "QUATERNION"
@@ -225,9 +242,17 @@ def main():
         legs = ("UpperLeg.L", "LowerLeg.L")
         if not all(b in model.data.bones and b in source.data.bones for b in legs):
             legs = [b.name for b in model.data.bones if b.name in source.data.bones]    # a rig without legs: every shared bone
+        if not legs:
+            sys.exit(f"{name}: no bone name matches the model's rig, so the clip cannot be applied: rename them to agree")
         scale = leg_length(model, legs) / leg_length(source, legs)
         model_rotation = model_world.to_quaternion()
         shared = [b for b in order if b in source.pose.bones]
+        if not shared:
+            sys.exit(f"{name}: no bone name matches the model's rig ({', '.join(list(source.pose.bones.keys())[:5])} ... vs "
+                     f"{', '.join(list(model.pose.bones.keys())[:5])} ...): rename them to agree")
+        if len(shared) < 0.5 * len(model.pose.bones):
+            print(f"NOTE {args.character} {name}: only {len(shared)} of {len(model.pose.bones)} bones match; "
+                  f"the model will be barely posed", flush=True)
         for action in sorted(actions, key=lambda a: a.name):
             clip = action.name.split("|")[-1]
             found.append(clip)
@@ -336,13 +361,18 @@ def main():
     print(f"RESULT {args.character}: {sum(c['frames'] for c in index)} frames, {len(index)} clips, {len(index)} videos -> {args.out}", flush=True)
 
 
-def font(size, bold=True):
-    for name in ("arialbd.ttf" if bold else "arial.ttf", "DejaVuSans-Bold.ttf"):
+@functools.lru_cache(maxsize=None)
+def font(size):
+    for name in ("arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "arial.ttf"):
         try:
             return ImageFont.truetype(name, size)
         except OSError:
             continue
-    return ImageFont.load_default()
+    print("NOTE: no TrueType font found; frame numbers use Pillow's built-in font", flush=True)
+    try:
+        return ImageFont.load_default(size)   # Pillow 10.1 and later honours the size
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def start_video(path):

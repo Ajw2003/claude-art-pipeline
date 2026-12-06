@@ -59,3 +59,5 @@ None opened.
 - verify.py isolated from user git config. (verify.py: 163 checks)
 
 - angle-review-sheets partial runs and SKILL.md commands. (verify.py: 163 checks)
+
+- angle_sheets rig, font and fps checks. (verify.py: 163 checks)
