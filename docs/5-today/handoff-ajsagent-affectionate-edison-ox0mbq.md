@@ -80,3 +80,5 @@ None opened.
 - Example sheets downscaled. (verify.py: 165 checks)
 
 - Handoff refreshed. (verify.py: 165 checks)
+
+- Handoff for the remaining review fixes written. (verify.py: 165 checks)
