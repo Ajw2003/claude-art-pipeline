@@ -67,3 +67,5 @@ None opened.
 - Frame sheets carry a camera fingerprint. (verify.py: 164 checks)
 
 - review.py --seen-file and reviewer-agent page. (verify.py: 165 checks)
+
+- verify.py timing and fail-open guards. (verify.py: 165 checks)

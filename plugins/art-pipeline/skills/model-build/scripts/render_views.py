@@ -84,6 +84,20 @@ def emission_mat(name, color, strength):
     return m
 
 
+def positive_int(text):
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more, got %s" % text)
+    return n
+
+
+def positive_float(text):
+    x = float(text)
+    if not x > 0:
+        raise argparse.ArgumentTypeError("must be above 0, got %s" % text)
+    return x
+
+
 def reference_figure(height, base_z, yaw0, centre_xy, lo_r, hi_r):
     """Faint grey box/capsule human beside the model (to the camera's right in the front view)."""
     import bmesh
@@ -144,9 +158,9 @@ def look_at(obj, direction):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model"); ap.add_argument("--out", required=True)
-    ap.add_argument("--samples", type=int, default=32); ap.add_argument("--res", type=int, default=700)
+    ap.add_argument("--samples", type=positive_int, default=32); ap.add_argument("--res", type=positive_int, default=700)
     ap.add_argument("--forward", default="-Y", choices=sorted(AXES))
-    ap.add_argument("--reference-height", type=float, default=1.8)
+    ap.add_argument("--reference-height", type=positive_float, default=1.8)
     ap.add_argument("--no-reference", action="store_true")
     ap.add_argument("--background", help="hex colour to composite the renders onto, e.g. #EDE6D6")
     a = ap.parse_args()
@@ -192,13 +206,13 @@ def main():
                                    ("Fill", (-1.1, -0.55, 0.25), 5, 1.0, (1.0, 0.78, 0.6)),
                                    ("Rim", (-0.3, 1.2, 1.0), 22, 0.6, (0.7, 0.76, 0.9))):
         ld = bpy.data.lights.new(name, "AREA"); ld.energy = en * d * d; ld.size = d * sz; ld.color = col
-        lo_ = bpy.data.objects.new(name, ld)
+        light_obj = bpy.data.objects.new(name, ld)
         # rotate the rig so the key lights the model's front
         v = Vector(pos) * d
         v = Vector((v.x * math.cos(yaw0) - v.y * math.sin(yaw0), v.x * math.sin(yaw0) + v.y * math.cos(yaw0), v.z))
-        lo_.location = centre + v
-        look_at(lo_, centre - lo_.location)
-        sc.collection.objects.link(lo_)
+        light_obj.location = centre + v
+        look_at(light_obj, centre - light_obj.location)
+        sc.collection.objects.link(light_obj)
 
     gm = bpy.data.meshes.new("Ground"); g = max(span, 0.25) * 40
     gm.from_pydata([(-g, -g, lo.z), (g, -g, lo.z), (g, g, lo.z), (-g, g, lo.z)], [], [(0, 1, 2, 3)])

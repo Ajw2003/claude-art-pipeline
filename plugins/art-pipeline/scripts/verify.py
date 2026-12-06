@@ -89,6 +89,22 @@ def write(d, rel, text="data", mtime=None):
     return p
 
 
+def tick():
+    """Waits until the file system clock has moved on, so a file written next is newer than one written before
+    (a coarse-timestamp file system gives equal times for writes made a few milliseconds apart)."""
+    probe = os.path.join(FAKE_HOME, "tick")
+    with open(probe, "w") as f:
+        f.write("a")
+    first = os.stat(probe).st_mtime_ns
+    end = time.time() + 3
+    while time.time() < end:
+        with open(probe, "w") as f:
+            f.write("b")
+        if os.stat(probe).st_mtime_ns != first:
+            return
+        time.sleep(0.01)
+
+
 FAKE_HOME = tempfile.mkdtemp(prefix="art-pipeline-home-")   # the per-user repo list stays out of ~
 TMP.append(FAKE_HOME)
 
@@ -112,7 +128,10 @@ def hook(event, d, extra=None, env=None, session="s1"):
 
 def gate(d, env=None):
     rc, out, _ = hook("gate", d, env=env)
-    return rc, (json.loads(out) if out.strip() else {})
+    o = json.loads(out) if out.strip() else {}
+    if "internal error" in json.dumps(o):   # a gate that failed open must not make an absence-only check pass
+        raise RuntimeError("the gate hit an internal error: %s" % out[:300])
+    return rc, o
 
 
 def see(d, path):
@@ -701,7 +720,7 @@ try:
     dec2, _ = pre(d, "Bash", {"command": "cd /tmp && python3 render.py movie musketeer reload --res 480 2>&1 | tail -3"})
     report(dec == "deny" and "did not cover aim" in why and dec2 is None,
            "a pass on one clip of an item does not unlock a movie of another clip; flags, paths and pipes are ignored")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 2")
     dec, why = pre(d, "Bash", movie)
     rc, g = gate(d)
@@ -755,7 +774,7 @@ try:
     o = json.loads(out) if out.strip() else {}
     report(o.get("decision") == "block" and not os.path.exists(os.path.join(d, "Assets/Audio/sneak.wav")),
            "after: art made by a command that cd'd into the repo is still undone")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 3")   # stale check, edited while the session sits elsewhere
     rc, out, _ = hook("gate", d, {"cwd": elsewhere})
     o = json.loads(out) if out.strip() else {}
@@ -780,7 +799,7 @@ try:
     dec, why = pre(d, "Bash", movie)
     report(dec == "deny" and "no clip review" in why and "--views top" in why,
            "clip review: a checked clip still needs a review showing the top view before a movie")
-    time.sleep(0.02)
+    tick()
     sheet = write(d, "docs/art/sheets/reload.png", "png")
 
     def clip_rec(*extra, views=("top", "side"), clips=("reload",)):
@@ -796,7 +815,7 @@ try:
     dec3, why3 = pre(d, "Bash", {"command": "python render.py movie musketeer aim"})
     report(dec == "deny" and "was not opened" in why and dec2 is None and dec3 == "deny",
            "clip review: its sheet must be opened this session, and it covers only the clips it names")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 2")
     checked("python clip_check.py musketeer reload", "PASS  musketeer reload\n")
     dec, why = pre(d, "Bash", movie)
