@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 
+tempfile.tempdir = os.path.realpath(tempfile.gettempdir())   # Windows temp is a short 8.3 path; the hook records the resolved one
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "hook.py")
 RUN = os.path.join(HERE, "run.sh")
