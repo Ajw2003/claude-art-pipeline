@@ -20,7 +20,7 @@
 // - One entry per call, resumed through SessionState: the Unity CLI stops a call after 5 s of main-thread time.
 var cfgPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath), "Temp/art-pipeline-frame-sheets.txt");
 if (!System.IO.File.Exists(cfgPath)) return "FAIL no config at " + cfgPath + " (run unity_frame_sheets.sh)";
-string runId = "", outDir = null, gapA = null, gapB = null, dirBone = null;
+string runId = "", cameraSha = "", outDir = null, gapA = null, gapB = null, dirBone = null;
 int Steps = 5, W = 240, H = 320;
 float fov = 30f, pitch = 8f, fit = 1.4f;
 var yaws = new System.Collections.Generic.List<float>();
@@ -43,6 +43,7 @@ foreach (var raw in System.IO.File.ReadAllLines(cfgPath))
     string key = sp < 0 ? line : line.Substring(0, sp), val = sp < 0 ? "" : line.Substring(sp + 1).Trim();
     if (key == "run") runId = val;
     else if (key == "out") outDir = val;
+    else if (key == "camera_sha") cameraSha = val;
     else if (key == "steps") Steps = int.Parse(val);
     else if (key == "cell") { var n = Nums(val); W = (int)n[0]; H = (int)n[1]; }
     else if (key == "fov") fov = Nums(val)[0];
@@ -56,13 +57,14 @@ foreach (var raw in System.IO.File.ReadAllLines(cfgPath))
     else if (key == "dir") dirBone = val;
     else if (key == "entry")
     {
-        var p = val.Split('=');
+        var p = val.Split(new[] { '=' }, 2);   // a path may itself contain =
         string asset = p[0].Trim(), clipSrc = p.Length > 1 ? p[1].Trim() : null;
         if (UnityEditor.AssetDatabase.IsValidFolder(asset))
         {
             var found = new System.Collections.Generic.List<string>();
             foreach (var g in UnityEditor.AssetDatabase.FindAssets("t:Prefab", new[] { asset })) found.Add(UnityEditor.AssetDatabase.GUIDToAssetPath(g));
             found.Sort(System.StringComparer.Ordinal);
+            if (found.Count == 0) return "FAIL folder " + asset + " has no prefabs";
             foreach (var f in found) entries.Add(new[] { f, clipSrc });
         }
         else entries.Add(new[] { asset, clipSrc });
@@ -70,6 +72,8 @@ foreach (var raw in System.IO.File.ReadAllLines(cfgPath))
     else return "FAIL unknown config line: " + line;
 }
 if (outDir == null) return "FAIL the config has no out line";
+if (entries.Count == 0) return "FAIL no entries found to render";
+if (Steps < 2) return "FAIL steps must be at least 2";
 if (yaws.Count == 0 || lightSpecs.Count == 0) return "FAIL the config has no camera (yaws, light): run unity_frame_sheets.sh, which copies frame_camera.txt in";
 var rawDir = System.IO.Path.Combine(outDir, "raw");
 System.IO.Directory.CreateDirectory(rawDir);
@@ -81,8 +85,9 @@ if (UnityEditor.SessionState.GetString("ArtPipelineFrameSheetRun", "") != runId)
 int next = UnityEditor.SessionState.GetInt("ArtPipelineFrameSheetNext", 0);
 if (next >= entries.Count) return "done";
 var report = new System.Text.StringBuilder();
-string Vec(UnityEngine.Vector3 v) => $"[{v.x:F3}, {v.y:F3}, {v.z:F3}]";
-string Esc(string s) => s.Replace("\\", "/").Replace("\"", "'");
+string F(float v) => v.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);   // a decimal-comma Editor must still write valid JSON
+string Vec(UnityEngine.Vector3 v) => $"[{F(v.x)}, {F(v.y)}, {F(v.z)}]";
+string Esc(string s) => s.Replace("\\", "/").Replace("\"", "'").Replace("\t", " ").Replace("\r", " ").Replace("\n", " ");
 
 var entry = entries[next];
 string assetPath = entry[0], clipsPath = entry[1];
@@ -117,6 +122,7 @@ else if (srcAnimator != null && srcAnimator.runtimeAnimatorController != null)
     clipsFrom = UnityEditor.AssetDatabase.GetAssetPath(srcAnimator.runtimeAnimatorController);
 }
 else { AddFile(assetPath); clipsFrom = assetPath; }
+if (clips.Count == 0) return "FAIL no clips for " + assetPath + " from " + clipsFrom;
 
 var preview = new UnityEditor.PreviewRenderUtility();
 var go = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab);
@@ -157,7 +163,7 @@ UnityEngine.Transform ta = Bone(gapA), tb = Bone(gapB), td = Bone(dirBone);
 string Probe()
 {
     var parts = new System.Collections.Generic.List<string>();
-    if (ta != null && tb != null) parts.Add($"\"gap\": {(ta.position - tb.position).magnitude:F3}");
+    if (ta != null && tb != null) parts.Add($"\"gap\": {F((ta.position - tb.position).magnitude)}");
     if (td != null)
     {
         var d = td.childCount > 0 ? (td.GetChild(0).position - td.position).normalized : td.up;
@@ -207,7 +213,7 @@ for (int row = 0; row < rows; row++)
         }
     }
     string label = clip == null ? "rest pose" : clip.name;
-    rowJson.Add($"{{\"label\": \"{Esc(label)}\", \"length\": {(clip == null ? 0f : clip.length):F3}, \"loop\": {(clip != null && clip.isLooping ? "true" : "false")}, \"probe\": {probe}}}");
+    rowJson.Add($"{{\"label\": \"{Esc(label)}\", \"length\": {F(clip == null ? 0f : clip.length)}, \"loop\": {(clip != null && clip.isLooping ? "true" : "false")}, \"probe\": {probe}}}");
     report.AppendLine($"{name} row {row}: {label}{(clip == null ? "" : " " + clip.length.ToString("F2") + "s")}");
 }
 UnityEditor.AnimationMode.StopAnimationMode();
@@ -216,7 +222,7 @@ System.IO.File.WriteAllBytes(System.IO.Path.Combine(rawDir, name + ".png"), shee
 UnityEngine.Object.DestroyImmediate(sheet);
 preview.Cleanup();
 var json = $"{{\"name\": \"{Esc(name)}\", \"engine\": \"unity\", \"asset\": \"{Esc(assetPath)}\", \"clips_from\": \"{Esc(clipsFrom)}\", " +
-           $"\"cell\": [{W}, {H}], \"steps\": {Steps}, \"views\": [\"three-quarter\", \"side\"], \"axes\": \"x right, y up, z forward\", " +
+           $"\"camera_sha\": \"{cameraSha}\", \"cell\": [{W}, {H}], \"steps\": {Steps}, \"views\": [\"three-quarter\", \"side\"], \"axes\": \"x right, y up, z forward\", " +
            $"\"probe_bones\": {{\"gap\": \"{gapA} {gapB}\", \"dir\": \"{dirBone}\"}}, " +
            $"\"frame\": {{\"height\": {height.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}}}, \"rows\": [\n  {string.Join(",\n  ", rowJson)}]}}\n";
 System.IO.File.WriteAllText(System.IO.Path.Combine(rawDir, name + ".json"), json);

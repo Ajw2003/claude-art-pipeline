@@ -18,7 +18,8 @@ AUDIO_EXT = (".wav", ".ogg", ".mp3", ".flac")
 VIDEO_EXT = (".mp4", ".webm")
 MAX_BLOCKS = 3
 DOC_PATHS = ["docs/**", "**/*.json"]
-DOC_TIMEOUT = 60
+DOC_TIMEOUT = 20   # shorter than the Stop hook timeout in hooks.json, so a slow check reports "not checked" itself
+GIT_TIMEOUT = 20   # a hung git must not outlast the hook that called it
 # Anything that makes art: meshes, clips, audio, textures, sprites, VFX, shaders, materials, UI art.
 # Basename globs match the file name, globs with a slash the whole path.
 DEFAULT_PRODUCTION = DEFAULT_GLOBS + [
@@ -45,28 +46,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def git(cwd, *args):
-    p = subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=cwd,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        p = subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=cwd,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("git %s took longer than %d s" % (" ".join(args), GIT_TIMEOUT))
     if p.returncode != 0:
         raise RuntimeError("git %s failed: %s" % (" ".join(args), p.stderr.decode("utf-8", "replace").strip()))
     return p.stdout.decode("utf-8", "replace")
 
 
 def repo_info(start_dir):
-    """(toplevel, absolute git dir) or None when start_dir is not in a git repo."""
+    """(toplevel, absolute git dir) or None when start_dir is not in a git repo. Any other failure (git
+    missing, a refused repo such as dubious ownership, a hang) raises, so the hook announces it."""
     try:
         top = git(start_dir, "rev-parse", "--show-toplevel").strip()
         gd = git(start_dir, "rev-parse", "--absolute-git-dir").strip()
-    except (RuntimeError, OSError):
-        return None
+    except RuntimeError as exc:
+        if "not a git repository" in str(exc):
+            return None
+        raise
     return os.path.normpath(top), os.path.normpath(gd)
+
+
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git's empty tree: the "start" of a repo with no commits
 
 
 def head_sha(root):
     try:
         return git(root, "rev-parse", "HEAD").strip()
-    except RuntimeError:  # no commits yet
-        return ""
+    except RuntimeError:  # no commits yet: a start of "" would mean "unknown" and hide the session's first commits
+        return EMPTY_TREE
 
 
 def load_config(root):
@@ -80,21 +90,31 @@ def load_config(root):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8-sig") as fh:
             user = json.load(fh)  # a bad config raises; callers announce it
-        for k in cfg:
-            if k in user:
-                cfg[k] = user[k]
+        if not isinstance(user, dict):
+            raise ValueError("config: .art-pipeline.json must hold one JSON object")
+        for k in user:
+            if k not in cfg:
+                raise ValueError("config: unknown key %r in .art-pipeline.json (known: %s)" % (k, ", ".join(sorted(cfg))))
+            want = type(cfg[k])   # str keys stay strings, list keys lists: "*.fbx" for a list was read one letter at a time
+            if not isinstance(user[k], want) or (want is list and k != "checks" and not all(isinstance(x, str) for x in user[k])):
+                raise ValueError("config: key %r in .art-pipeline.json must be %s" % (k, "a list of strings" if want is list else "text"))
+            cfg[k] = user[k]
     return cfg
 
 
 def excluded(rel, cfg):
     low = rel.lower()
-    return any(low.startswith(ex.lower()) or ("/" + ex.lower()) in ("/" + low) for ex in cfg["exclude"])
+    # an entry with no "/" and no "." names a folder: "build" must not exclude buildings/x.fbx or Template.fbx
+    exs = [e.lower() + ("/" if "/" not in e and "." not in e else "") for e in cfg["exclude"]]
+    return any(low.startswith(ex) or ("/" + ex) in ("/" + low) for ex in exs)
 
 
 def matches(rel, globs):
     low = rel.lower()
     base = low.rsplit("/", 1)[-1]
-    return any(fnmatch.fnmatch(base if "/" not in g else low, g.lower()) for g in globs)
+    # a glob with a slash such as */textures/* must also match a top-level textures/a.png
+    return any(fnmatch.fnmatch(base, g.lower()) if "/" not in g
+               else fnmatch.fnmatch(low, g.lower()) or fnmatch.fnmatch("/" + low, g.lower()) for g in globs)
 
 
 def is_model(rel, cfg):
@@ -128,7 +148,8 @@ def own_commit_files(root, start, began):
     history (`--first-parent`, so a branch merged in is left out), is not a merge, and, when the start time is known, was made
     after it. A fast-forward pull keeps its old commit times, so it is left out as well. `git diff start..HEAD` could not tell
     these apart, so merging main into a branch made every art file on main look like this session's."""
-    out = git(root, "log", "--first-parent", "--no-merges", "--format=" + COMMIT_MARK + "%ct", "--name-only", "%s..HEAD" % start)
+    span = "HEAD" if start == EMPTY_TREE else "%s..HEAD" % start   # a tree is not a commit: no range starts there
+    out = git(root, "log", "--first-parent", "--no-merges", "--format=" + COMMIT_MARK + "%ct", "--name-only", span)
     names, mine = set(), True
     for line in out.splitlines():
         if line.startswith(COMMIT_MARK):
@@ -191,12 +212,59 @@ def sha(path):
     return h.hexdigest()
 
 
+def sha_text(path):
+    """sha of a text file with CRLF read as LF: a checkout with core.autocrlf rewrites line endings, and
+    that must not make a committed approval or spec read as changed."""
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def same_text(path, want):
+    return sha(path) == want or sha_text(path) == want
+
+
 def read_json(fh):
     """json.load that accepts stray characters after the closing brace. Two sessions writing the same ledger at once
     left `{...}garbage`, which json.load refuses; the first complete document is the data, so read that."""
     text = fh.read().lstrip("﻿").lstrip()
     value, _end = json.JSONDecoder().raw_decode(text)
     return value
+
+
+class locked:
+    """`with locked(path):` around a load-change-save of one ledger, so two hooks running at once (a burst of Reads)
+    do not each save over the other's change. A lock file made with O_EXCL; one older than STALE seconds, left by a
+    killed hook, is taken over. After 5 s of waiting it carries on unlocked rather than hold up a tool call."""
+    STALE, WAIT = 10.0, 5.0
+
+    def __init__(self, path):
+        self.lock, self.held = path + ".lock", False
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.lock) or ".", exist_ok=True)
+        deadline = time.time() + self.WAIT
+        while True:
+            try:
+                os.close(os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                self.held = True
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.lock) > self.STALE:
+                        os.remove(self.lock)
+                        continue
+                except OSError:
+                    continue
+                if time.time() > deadline:
+                    return self
+                time.sleep(0.01)
+
+    def __exit__(self, *exc):
+        if self.held:
+            try:
+                os.remove(self.lock)
+            except OSError:
+                pass
 
 
 def write_json_atomic(path, text):
@@ -206,7 +274,14 @@ def write_json_atomic(path, text):
     tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    for attempt in range(5):   # Windows refuses a rename onto a file another process has open for a moment
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
 
 
 def registry_dir():
@@ -455,9 +530,19 @@ def rest_pose_problems(root, rec):
         return ["rest-pose comparison %r does not exist (blender_frame_sheets.py writes <name>_rest.json)" % rp]
     try:
         with open(os.path.join(root, rp), "r", encoding="utf-8-sig") as fh:
-            mis = json.load(fh).get("mismatch") or []
+            rest = json.load(fh)
+        mis = rest.get("mismatch") or []
     except Exception as exc:
         return ["rest-pose comparison %s is unreadable (%s)" % (rp, exc)]
+    if "bones" in rest and not rest["bones"]:   # blender_frame_sheets.py always writes the list; hand-made files may lack it
+        return ["the rest-pose comparison %s compared 0 bones (no clip file given, no armature in it, or other bone names), "
+                "so it proves nothing: pass --clips with the clip file and run blender_frame_sheets.py again" % rp]
+    if isinstance(rest.get("max_deg"), (int, float)) and rest["max_deg"] > 5:   # --max-deg 180 would empty "mismatch"
+        return ["the rest-pose comparison %s used --max-deg %s; the gate accepts nothing above 5 degrees" % (rp, rest["max_deg"])]
+    unmatched = (rest.get("only_in_model") or []) + (rest.get("only_in_clips") or [])
+    if unmatched and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
+        return ["%d bones exist in only one of the model and the clip file (%s): the comparison skipped them; fix the names or "
+                "say in --rest-ok why that does no harm" % (len(unmatched), ", ".join(unmatched[:6]))]
     if mis and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
         worst = sorted(mis, key=lambda m: -m.get("deg", 0))[:6]
         return ["the clip file was exported on another rest pose than the model (%s): re-export the clips on the "
@@ -545,6 +630,8 @@ def evaluate(root, gitdir, session_id):
     where results = [(model, status, problems)]."""
     cfg = load_config(root)
     led = load_ledger(ledger_path(gitdir, session_id))
+    if not led["start"]:   # no session ledger (status on a fresh clone): judge committed approvals against HEAD
+        led["start"] = head_sha(root)
     seen = {norm(e["path"]) for e in led["seen"] if isinstance(e, dict) and "path" in e}
     recs, bad = load_records(root, cfg)
     res = []
@@ -668,6 +755,8 @@ def _check_part(root, cfg, where, kind, part, probs):
             probs.append("%s: reference %d must be a file under %s/" % (w, i + 1, cfg["reference_dir"]))
         elif not os.path.isfile(os.path.join(root, f)):
             probs.append("%s: reference %s does not exist" % (w, f))
+        elif not f.lower().endswith(IMG_EXT + AUDIO_EXT + VIDEO_EXT):   # the human would approve a file name they cannot see
+            probs.append("%s: reference %s cannot be shown on the review sheet; use %s" % (w, f, ", ".join(IMG_EXT + AUDIO_EXT + VIDEO_EXT)))
         else:
             files.append(f)
         if not _text(r.get("source"), 10):
@@ -789,8 +878,9 @@ def _committed_at(root, start, rel):
     if not start:
         return None
     try:
-        return hashlib.sha256(subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout).hexdigest()
+        out = subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+        return hashlib.sha256(out.replace(b"\r\n", b"\n")).hexdigest()
     except subprocess.CalledProcessError:
         return None
 
@@ -798,15 +888,15 @@ def _committed_at(root, start, rel):
 def human_granted(root, led, rel):
     """True when the approval file at rel was written by a human grant: recorded this session, or
     committed unchanged before the session started."""
-    h = sha(os.path.join(root, rel))
-    if h in led["granted"] or _committed_at(root, led["start"], rel) == h:
+    h, ht = sha(os.path.join(root, rel)), sha_text(os.path.join(root, rel))
+    if h in led["granted"] or ht in led["granted"] or _committed_at(root, led["start"], rel) in (h, ht):
         return True
     info = repo_info(root)   # a grant another session of this repo recorded is just as human
     d = os.path.join(info[1], "art-pipeline") if info else ""
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         try:
             with open(os.path.join(d, f), "r", encoding="utf-8") as fh:
-                if h in (json.load(fh).get("granted") or []):
+                if {h, ht} & set(json.load(fh).get("granted") or []):
                     return True
         except (OSError, ValueError, AttributeError):
             continue   # not a ledger (quarantine folder, stray file): it grants nothing
@@ -833,7 +923,7 @@ def load_approvals(root, cfg, led):
             with open(os.path.join(d, f), "r", encoding="utf-8") as fh:
                 rec = json.load(fh)
             sp = os.path.join(root, rec["spec"])
-            if not os.path.isfile(sp) or sha(sp) != rec["spec_sha"]:
+            if not os.path.isfile(sp) or not same_text(sp, rec["spec_sha"]):
                 probs.append("spec %s changed after it was approved - ask the human again" % rec["spec"])
             for rf, rh in rec["references"].items():
                 rp = os.path.join(root, rf)
@@ -978,6 +1068,11 @@ def run_part(cmd):
     quoted text (commit messages, -c programs) is dropped, the command is split at ; & | && || and new
     lines, and parts whose program only reads (git, cat, grep, sed, ls...) are left out. `git add
     Tools/ArtForge/attack.py` named a build tool and was charged as a build."""
+    # text a shell is told to run (bash -c "...", eval "...") is a command in its own right: look inside it too
+    inner = []
+    for m in re.finditer(r"\b(?:bash|sh|zsh|dash|eval)\b(?:\s+-\w*c\w*)?\s+(?:\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)')", cmd):
+        inner.append(m.group(1) if m.group(1) is not None else m.group(2))
+    extra = " ; ".join(x for x in (run_part(i) for i in inner) if x)
     # a quoted single word (a path) stays; quoted text with spaces (a message, a -c program) goes
     s = re.sub(r"'([^']*)'|\"((?:[^\"\\\\]|\\\\.)*)\"",
                lambda m: " " if re.search(r"\s", m.group(1) if m.group(1) is not None else m.group(2))
@@ -987,9 +1082,12 @@ def run_part(cmd):
         toks = seg.split()
         while toks and (re.match(r"^\w+=", toks[0]) or toks[0] in WRAPPERS or re.match(r"^-|^\d+[smh]?$", toks[0])):
             toks = toks[1:]
-        if toks and os.path.basename(toks[0]) not in READ_ONLY:
+        prog = os.path.basename(toks[0]) if toks else ""
+        runs_other = prog == "xargs" or (prog == "find" and any(t in ("-exec", "-execdir", "-ok") for t in toks)) \
+            or (prog in ("sed", "awk") and any(t.startswith("-i") or "system(" in t for t in toks))
+        if toks and (prog not in READ_ONLY or runs_other):
             keep.append(" ".join(toks))
-    return " ; ".join(keep)
+    return " ; ".join(keep + ([extra] if extra else []))
 
 
 def cmd_words(cmd, patterns):

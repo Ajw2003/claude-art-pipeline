@@ -34,6 +34,8 @@ def latest_ledger(gitdir):
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):   # a cp1252 or ascii pipe must not crash on a non-ASCII item name
+        stream.reconfigure(encoding="utf-8", errors="replace")
     if len(argv) < 2 or argv[1] not in ("check", "status", "grant") or (argv[1] != "status" and len(argv) != 3):
         print(__doc__.strip(), file=sys.stderr)
         return 2
@@ -47,7 +49,9 @@ def main(argv):
     if cmd == "status":
         lp = latest_ledger(gitdir)
         led = artlib.load_ledger(lp) if lp else artlib.load_ledger("")
-        print("ledger: %s" % (os.path.basename(lp)[:-5] if lp else "(none)"))
+        if not led["start"]:
+            led["start"] = artlib.head_sha(root)
+        print("ledger: %s" % (os.path.basename(lp)[:-5] if lp else "(none: committed approvals are judged against HEAD)"))
         d = os.path.join(root, cfg["spec_dir"])
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if f.endswith(".json"):
@@ -61,7 +65,7 @@ def main(argv):
                 continue
             for it in rec["items"]:
                 why = artlib.usable(root, rec, it, led)
-                used = led["iter"].get(artlib.budget_key(rec, it), 0)
+                used = artlib.used(rec, it, led)
                 print("approval %s / %s: %s" % (sid, it["name"], "usable, %d of %d builds used" % (used, rec["iterations"])
                                                  if not why else "waiting: " + "; ".join(why)))
         return 0
@@ -79,7 +83,7 @@ def main(argv):
             print("approve.py: " + str(exc), file=sys.stderr)
             return 1
         sp = artlib.sheet_path(root, cfg, sid)
-        with open(sp, "w", encoding="utf-8") as fh:
+        with open(sp, "w", encoding="utf-8", newline="") as fh:   # no newline rewriting: the sheet must read back exactly
             fh.write(page)
         print("Spec %s is complete. Review sheet: %s" % (sid, os.path.relpath(sp, root).replace(os.sep, "/")))
         print("1. Show the human the sheet (send the file, or publish it as a page) and commit it.")
@@ -87,8 +91,8 @@ def main(argv):
         print(json.dumps(question(root, cfg, sid, spec), indent=2))
         return 0
     # grant: a person at a real terminal types the id back
-    try:
-        tty = open("/dev/tty", "r+") if os.name != "nt" else None
+    try:   # "r+" is refused on a tty device on Linux and macOS, so read and write are opened separately
+        tty = (open("/dev/tty", "r"), open("/dev/tty", "w")) if os.name != "nt" else None
     except OSError:
         tty = None
     if not sys.stdin.isatty() or (os.name != "nt" and tty is None):
@@ -98,18 +102,27 @@ def main(argv):
         print("The review sheet is missing or out of date: run approve.py check %s first, then open it." % sid)
         return 1
     print(question(root, cfg, sid, spec)["questions"][0]["question"])
-    out, inp = (tty, tty) if tty else (sys.stdout, sys.stdin)
+    inp, out = tty if tty else (sys.stdin, sys.stdout)
     out.write("\nOpen the review sheet first. Type the spec id (%s) to approve it, anything else to refuse: " % sid)
     out.flush()
     if inp.readline().strip() != sid:
         print("Not approved.")
         return 1
     h = artlib.write_approval(root, cfg, artlib.make_approval(root, cfg, sid, spec, "human at a terminal", "typed id"))
+    failed = []
     for lp in glob.glob(os.path.join(gitdir, "art-pipeline", "*.json")):
-        led = artlib.load_ledger(lp)
-        led["granted"].append(h)
-        artlib.save_ledger(lp, led)
-    print("Approved: %s/%s.json. Commit it." % (cfg["approval_dir"], sid))
+        try:   # one unreadable ledger must not stop the others, or hide that the approval was written
+            with artlib.locked(lp):
+                led = artlib.load_ledger(lp)
+                led["granted"].append(h)
+                artlib.save_ledger(lp, led)
+        except (ValueError, OSError) as e:
+            failed.append("%s (%s)" % (os.path.basename(lp), e))
+    print("Approved: %s/%s.json. COMMIT IT NOW, before you start Claude again: a session that starts with "
+          "this file uncommitted treats it as written by the agent and removes it." % (cfg["approval_dir"], sid))
+    if failed:
+        print("The approval is written, but these session ledgers could not be updated: %s. Those sessions "
+              "will not see it until they restart." % "; ".join(failed))
     return 0
 
 

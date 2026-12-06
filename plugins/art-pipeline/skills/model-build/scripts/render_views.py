@@ -16,8 +16,8 @@ import argparse, json, math, os, sys
 try:
     import bpy
     from mathutils import Vector
-except ImportError:
-    sys.exit("render_views.py: cannot import bpy; run it with the interpreter from `sh setup_bpy.sh`")
+except ImportError as exc:
+    sys.exit(f"render_views.py: cannot import bpy ({exc}); run it with the interpreter from `sh setup_bpy.sh`")
 
 AXES = {"+X": (1, 0), "-X": (-1, 0), "+Y": (0, 1), "-Y": (0, -1)}
 VIEWS = [("three_quarter", -35.0, 16.0), ("front", 0.0, 0.0), ("side", 90.0, 0.0), ("wireframe", -35.0, 16.0)]
@@ -84,6 +84,20 @@ def emission_mat(name, color, strength):
     return m
 
 
+def positive_int(text):
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more, got %s" % text)
+    return n
+
+
+def positive_float(text):
+    x = float(text)
+    if not x > 0:
+        raise argparse.ArgumentTypeError("must be above 0, got %s" % text)
+    return x
+
+
 def reference_figure(height, base_z, yaw0, centre_xy, lo_r, hi_r):
     """Faint grey box/capsule human beside the model (to the camera's right in the front view)."""
     import bmesh
@@ -115,17 +129,25 @@ def reference_figure(height, base_z, yaw0, centre_xy, lo_r, hi_r):
     return obj
 
 
+def parse_hex(hex_colour):
+    """#RRGGBB as an (r, g, b) tuple; stops the run with a message for anything else."""
+    h = hex_colour.lstrip("#")
+    try:
+        if len(h) != 6:
+            raise ValueError
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        fail(f"--background wants a hex colour like #EDE6D6, got {hex_colour}")
+
+
 def onto_background(path, hex_colour):
     """Composite a transparent render onto a flat colour, in place."""
     try:
         from PIL import Image
     except ImportError:
         fail("--background needs Pillow in the bpy interpreter (setup_bpy.sh installs it)")
-    h = hex_colour.lstrip("#")
-    if len(h) != 6:
-        fail(f"--background wants a hex colour like #EDE6D6, got {hex_colour}")
     render = Image.open(path).convert("RGBA")
-    flat = Image.new("RGBA", render.size, tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,))
+    flat = Image.new("RGBA", render.size, parse_hex(hex_colour) + (255,))
     Image.alpha_composite(flat, render).convert("RGB").save(path)
 
 
@@ -136,9 +158,9 @@ def look_at(obj, direction):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model"); ap.add_argument("--out", required=True)
-    ap.add_argument("--samples", type=int, default=32); ap.add_argument("--res", type=int, default=700)
-    ap.add_argument("--forward", default="-Y", choices=sorted(AXES) + ["+Z", "-Z"])
-    ap.add_argument("--reference-height", type=float, default=1.8)
+    ap.add_argument("--samples", type=positive_int, default=32); ap.add_argument("--res", type=positive_int, default=700)
+    ap.add_argument("--forward", default="-Y", choices=sorted(AXES))
+    ap.add_argument("--reference-height", type=positive_float, default=1.8)
     ap.add_argument("--no-reference", action="store_true")
     ap.add_argument("--background", help="hex colour to composite the renders onto, e.g. #EDE6D6")
     a = ap.parse_args()
@@ -146,7 +168,16 @@ def main():
         fail(f"model not found: {a.model}")
     if a.forward in ("+Z", "-Z"):
         fail("--forward +Z/-Z is not a horizontal facing; give the post-import facing as +X -X +Y -Y")
+    if a.background:   # checked now, not after the first view has rendered
+        parse_hex(a.background)
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            fail("--background needs Pillow in the bpy interpreter (setup_bpy.sh installs it)")
     os.makedirs(a.out, exist_ok=True)
+    for stale in [v[0] + ".png" for v in VIEWS] + ["stats.json"]:   # a crash must not leave the last run's views to be mixed in
+        if os.path.exists(os.path.join(a.out, stale)):
+            os.remove(os.path.join(a.out, stale))
 
     meshes = import_model(os.path.abspath(a.model))
     pts, tris = world_points(meshes)
@@ -175,13 +206,13 @@ def main():
                                    ("Fill", (-1.1, -0.55, 0.25), 5, 1.0, (1.0, 0.78, 0.6)),
                                    ("Rim", (-0.3, 1.2, 1.0), 22, 0.6, (0.7, 0.76, 0.9))):
         ld = bpy.data.lights.new(name, "AREA"); ld.energy = en * d * d; ld.size = d * sz; ld.color = col
-        lo_ = bpy.data.objects.new(name, ld)
+        light_obj = bpy.data.objects.new(name, ld)
         # rotate the rig so the key lights the model's front
         v = Vector(pos) * d
         v = Vector((v.x * math.cos(yaw0) - v.y * math.sin(yaw0), v.x * math.sin(yaw0) + v.y * math.cos(yaw0), v.z))
-        lo_.location = centre + v
-        look_at(lo_, centre - lo_.location)
-        sc.collection.objects.link(lo_)
+        light_obj.location = centre + v
+        look_at(light_obj, centre - light_obj.location)
+        sc.collection.objects.link(light_obj)
 
     gm = bpy.data.meshes.new("Ground"); g = max(span, 0.25) * 40
     gm.from_pydata([(-g, -g, lo.z), (g, -g, lo.z), (g, g, lo.z), (-g, g, lo.z)], [], [(0, 1, 2, 3)])
@@ -234,8 +265,7 @@ def main():
         bpy.context.view_layer.material_override = wire if wf_view else None
         sc.cycles.samples = max(8, a.samples // 2) if wf_view else a.samples
         sc.render.filepath = os.path.join(a.out, name + ".png")
-        bpy.ops.render.render(write_still=True)
-        if not os.path.exists(sc.render.filepath):
+        if "FINISHED" not in bpy.ops.render.render(write_still=True) or not os.path.exists(sc.render.filepath):
             fail(f"render did not write {sc.render.filepath}")
         if a.background:
             onto_background(sc.render.filepath, a.background)

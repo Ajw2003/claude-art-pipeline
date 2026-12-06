@@ -33,7 +33,13 @@ import artlib  # noqa: E402
 import sheet  # noqa: E402
 
 
+NOTE = os.environ.get("ART_PIPELINE_NOTE", "")   # run.sh sets it when it had to replace ART_PIPELINE_PYTHON
+
+
 def emit(obj):
+    global NOTE
+    if NOTE and "systemMessage" not in obj:
+        obj["systemMessage"], NOTE = NOTE, ""
     sys.stdout.write(json.dumps(obj, separators=(",", ":")))
 
 
@@ -67,8 +73,18 @@ def event_start():
     root, gitdir = info
     cfg = artlib.load_config(root)
     path = artlib.ledger_path(gitdir, p.get("session_id"))
-    # art already changed when the session starts is the person's, never undone by this session
-    artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), artlib.changed_art(root, cfg)))
+    # resume and compact are the same session carrying on: wiping its ledger would lose an uncommitted
+    # approval and forget which models the session already made
+    if p.get("source") in ("resume", "compact") and os.path.exists(path):
+        pass
+    else:
+        # a bare ledger first: hashing every dirty art file can outlast the hook timeout, and a killed start must still
+        # leave the session armed (the enriched ledger below replaces it when the scan finishes)
+        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root)))
+        # art already changed when the session starts is the person's, never undone by this session
+        dirty = artlib.changed_art(root, cfg)
+        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), dirty))
+        save_baseline(root, gitdir, p.get("session_id"), dirty)
     if artlib.unattended(root):
         emit({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
               "art-pipeline: UNATTENDED run (ART_PIPELINE=unattended). Nobody is there to approve or answer, so "
@@ -94,14 +110,20 @@ def event_seen():
     fp = (p.get("tool_input") or {}).get("file_path")
     if not isinstance(fp, str) or not fp.lower().endswith(artlib.IMG_EXT):
         return 0
-    info = artlib.repo_info(where(p))
-    if not info:
-        return 0
-    path = artlib.ledger_path(info[1], p.get("session_id"))
-    led = artlib.load_ledger(path)
     base = p.get("cwd") or os.getcwd()
-    led["seen"].append({"path": os.path.normpath(os.path.join(base, fp)), "t": artlib.now()})
-    artlib.save_ledger(path, led)
+    absf = os.path.realpath(os.path.join(base, fp))
+    # the sheet may sit in another registered repo than the one the session runs in: note the read in both
+    gitdirs = {}
+    for where_ in (where(p), os.path.dirname(absf)):
+        info = artlib.repo_info(where_) if os.path.isdir(where_) else None
+        if info:
+            gitdirs[info[1]] = 1
+    for gitdir in gitdirs:
+        path = artlib.ledger_path(gitdir, p.get("session_id"))
+        with artlib.locked(path):   # a burst of Reads must each be recorded
+            led = artlib.load_ledger(path)
+            led["seen"].append({"path": absf, "t": artlib.now()})
+            artlib.save_ledger(path, led)
     return 0
 
 
@@ -155,9 +177,11 @@ def event_gate():
         emit({"systemMessage": " | ".join(notes)})
         return 0
     lines = ["art-pipeline: these files changed this session and are not approved or not reviewed:"]
-    for m, pr in unmet:
+    for m, pr in unmet[:8]:   # a long list once made a 128 KB block message
         lines.append("- %s" % m)
         lines += ["    * " + x for x in pr]
+    if len(unmet) > 8:
+        lines.append("... and %d more (python review.py status lists all)" % (len(unmet) - 8))
     if bad:
         lines.append("Unreadable review records: " + "; ".join(bad))
     if any(artlib.is_model(m, cfg) for m, _ in unmet):
@@ -173,15 +197,23 @@ def deny(reason):
     return 0
 
 
-SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
+SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".claude/" + artlib.MODE_FILE)   # the switch file turns the approval gate off
 # what a Bash command may not name unless it is a git command: the human's files and the ledger
 BASH_GUARDED = r"\.art-pipeline\.json|\.claude/settings(\.local)?\.json|\.git/art-pipeline|git-dir\)?[\"']?/art-pipeline" \
-    r"|\.claude/art-pipeline"
+    r"|\.claude/art-pipeline|" + re.escape(artlib.MODE_FILE)
 
 
 def _protected(cfg, rel):
     return rel == ".art-pipeline.json" or rel in SETTINGS or rel.startswith(".git/") or \
         artlib._under(rel, cfg["approval_dir"])
+
+
+def _guarded_segment(cfg, seg):
+    """True if one part of a shell command names a protected file and is not a plain git command: git may
+    stage or commit them, but `git status && echo x > .art-pipeline.json` is judged part by part."""
+    if not (re.search(BASH_GUARDED, seg) or cfg["approval_dir"].strip("/") in seg):
+        return False
+    return not (seg.lstrip().startswith("git ") and ">" not in seg)
 
 
 def _sheet_ok(root, cfg, sid):
@@ -239,7 +271,7 @@ def event_pre():
         return 0
     p = payload()
     tool, ti = p.get("tool_name", ""), p.get("tool_input") or {}
-    if tool == "Bash":
+    if tool in ("Bash", "PowerShell"):   # PowerShell takes the same command field
         cmd = ti.get("command") or ""
         if re.search(r"approve\.py[\"']?\s+grant", cmd):
             return deny("approve.py grant is the human's terminal command; ask with AskUserQuestion instead.")
@@ -262,8 +294,8 @@ def event_pre():
         fp = ti.get("file_path") or ti.get("notebook_path")
         if not isinstance(fp, str):
             return 0
-        absf = os.path.normpath(os.path.join(p.get("cwd") or os.getcwd(), fp))
-        reg = artlib.registry_dir()
+        absf = os.path.realpath(os.path.join(p.get("cwd") or os.getcwd(), fp))   # git reports the resolved root
+        reg = os.path.realpath(artlib.registry_dir())
         if absf == reg or absf.startswith(reg + os.sep):
             return deny("the session's repo list is kept by the plugin; it is not changed by hand.")
         info = _repo_of(absf)
@@ -288,9 +320,14 @@ def event_pre():
             if not _sheet_ok(root, cfg, sid):
                 return deny("the review sheet for %s is missing or out of date; run approve.py check %s and show "
                             "the human the sheet before asking." % (sid, sid))
+            import approve   # the human is shown this exact text and these options, not words the agent chose
+            spec, _probs = artlib.validate_spec(root, cfg, sid)
+            if ti.get("questions") != approve.question(root, cfg, sid, spec)["questions"]:
+                return deny("the approval question for %s must be exactly the one approve.py check %s prints; "
+                            "change nothing in its text or options." % (sid, sid))
         return 0
-    absf = os.path.normpath(os.path.join(p.get("cwd") or os.getcwd(), ti.get("file_path") or ti.get("notebook_path")))
-    rel = os.path.relpath(absf, root).replace(os.sep, "/")
+    absf = os.path.realpath(os.path.join(p.get("cwd") or os.getcwd(), ti.get("file_path") or ti.get("notebook_path")))
+    rel = os.path.relpath(absf, os.path.realpath(root)).replace(os.sep, "/")
     if rel.startswith("../"):
         return 0
     if _protected(cfg, rel):
@@ -311,8 +348,7 @@ def bash_pre(root, gitdir, p, cmd):
     cfg = artlib.load_config(root)
     path = artlib.ledger_path(gitdir, p.get("session_id"))
     led = artlib.load_ledger(path)
-    if not cmd.lstrip().startswith("git ") and (
-            re.search(BASH_GUARDED, cmd) or cfg["approval_dir"].strip("/") in cmd):
+    if any(_guarded_segment(cfg, seg) for seg in re.split(r"&&|\|\||[;&|\n]", cmd)):
         return ("%s, .art-pipeline.json, the plugin settings and the session ledger are changed only by "
                 "a human grant or the human; read them with Read, commit them with git." % cfg["approval_dir"])
     if artlib.unattended(root):
@@ -377,12 +413,37 @@ def pre_failed(detail):
     return 0
 
 
-def quarantine(root, gitdir, start, rel, stamp):
+BASELINE_MAX = 200 * 1024 * 1024   # bigger files are not copied; they fall back to the HEAD version
+
+
+def baseline_dir(gitdir, sid):
+    return os.path.join(gitdir, "art-pipeline", "baseline", re.sub(r"[^\w.-]", "_", str(sid or "none")))
+
+
+def save_baseline(root, gitdir, sid, dirty):
+    """Copies the art that is already uncommitted when the session starts, so undoing a later change
+    puts back the person's version, not the last commit."""
+    for rel in dirty:
+        src = os.path.join(root, rel)
+        try:
+            if os.path.isfile(src) and os.path.getsize(src) <= BASELINE_MAX:
+                dst = os.path.join(baseline_dir(gitdir, sid), rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+        except OSError:
+            pass
+
+
+def quarantine(root, gitdir, start, rel, stamp, sid=None):
     """Copies rel aside, then puts it back as it was when the session started (or removes it)."""
     src = os.path.join(root, rel)
+    base = os.path.join(baseline_dir(gitdir, sid), rel)
     dst = os.path.join(gitdir, "art-pipeline", "quarantine", stamp, rel)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copy2(src, dst)
+    if os.path.isfile(base):   # already uncommitted at session start: put back that version
+        shutil.copy2(base, src)
+        return dst
     old = subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE) if start else None
     if old is None or old.returncode != 0:  # new this session: nothing to put back
@@ -428,7 +489,7 @@ def after_repo(root, gitdir, p):
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         rel = "%s/%s" % (cfg["approval_dir"].strip("/"), f)
         if f.endswith(".json") and not artlib.human_granted(root, led, rel):
-            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp), "no human grant wrote it"))
+            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp, p.get("session_id")), "no human grant wrote it"))
     t0 = led.get("t0") or 0
     foreign, _bad = artlib.foreign_claims(gitdir, p.get("session_id"), led)
     outputs = {}
@@ -442,7 +503,7 @@ def after_repo(root, gitdir, p):
                 for rec, it in good:
                     outputs.setdefault(artlib.budget_key(rec, it), (rec, it, rel))
         else:
-            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp), "no approved item covers it"))
+            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp, p.get("session_id")), "no approved item covers it"))
     if outputs and not led.get("counted"):
         for rec, it, rel in outputs.values():  # a tool missing from producer_commands still spends the budget
             artlib.charge(led, rec, it, "a command that changed %s" % rel)
@@ -528,8 +589,14 @@ def main(argv):
     h = EVENTS.get(event)
     if h is None:
         return 0
+    global NOTE
+    if event != "start":
+        NOTE = ""   # said once, at session start
     try:
-        return h()
+        rc = h()
+        if NOTE and event == "start":   # the handler stayed silent: still say which interpreter was used
+            emit({"systemMessage": NOTE})
+        return rc
     except BaseException as exc:
         detail = "%s: %s" % (type(exc).__name__, exc)
         if event == "pre":

@@ -26,25 +26,40 @@ APPROVE = os.path.join(HERE, "approve.py")
 HOOKS_JSON = os.path.join(HERE, "..", "hooks", "hooks.json")
 SH = shutil.which("sh") or "sh"
 STEP = FAILURES = 0
+LAST = "(none yet)"
 TMP = []
 SEEN_TXT = "front and side views match the concept: horns, tail and the red cloak all present"
 
 
 def report(ok, title):
-    global STEP, FAILURES
+    global STEP, FAILURES, LAST
     STEP += 1
+    LAST = title
     FAILURES += 0 if ok else 1
     print(f"{STEP:2d}. {'PASS' if ok else 'FAIL'}  {title}")
 
 
+def git_env(**extra):
+    """The user's git config (signing, hooksPath) and any outer repo's GIT_DIR must not reach the scratch repos."""
+    e = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    e["GIT_CONFIG_GLOBAL"] = e["GIT_CONFIG_SYSTEM"] = os.devnull
+    e.update(extra)
+    return e
+
+
+def git_run(cwd, args, **kw):
+    p = subprocess.run(["git"] + list(args), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+    if p.returncode:
+        raise RuntimeError("git %s failed in %s: %s" % (" ".join(args), cwd, p.stderr.decode("utf-8", "replace").strip()))
+
+
 def sh_git(cwd, *a):
-    subprocess.run(["git"] + list(a), cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    git_run(cwd, a, env=git_env())
 
 
 def commit_at(cwd, message, when):
     """Commits whatever is staged, dated `when` (an ISO date), so a test can say a commit was made before the session began."""
-    env = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
-    subprocess.run(["git", "commit", "-qm", message], cwd=cwd, check=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    git_run(cwd, ["commit", "-qm", message], env=git_env(GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when))
 
 
 def mkrepo(art=True, prod=False):
@@ -74,12 +89,28 @@ def write(d, rel, text="data", mtime=None):
     return p
 
 
+def tick():
+    """Waits until the file system clock has moved on, so a file written next is newer than one written before
+    (a coarse-timestamp file system gives equal times for writes made a few milliseconds apart)."""
+    probe = os.path.join(FAKE_HOME, "tick")
+    with open(probe, "w") as f:
+        f.write("a")
+    first = os.stat(probe).st_mtime_ns
+    end = time.time() + 3
+    while time.time() < end:
+        with open(probe, "w") as f:
+            f.write("b")
+        if os.stat(probe).st_mtime_ns != first:
+            return
+        time.sleep(0.01)
+
+
 FAKE_HOME = tempfile.mkdtemp(prefix="art-pipeline-home-")   # the per-user repo list stays out of ~
 TMP.append(FAKE_HOME)
 
 
 def run(args, payload="", env=None, cwd=None):
-    e = dict(os.environ)
+    e = git_env()
     e.pop("ART_PIPELINE", None)
     e["HOME"] = FAKE_HOME
     e["USERPROFILE"] = FAKE_HOME   # Windows expanduser("~") reads this, not HOME
@@ -97,7 +128,10 @@ def hook(event, d, extra=None, env=None, session="s1"):
 
 def gate(d, env=None):
     rc, out, _ = hook("gate", d, env=env)
-    return rc, (json.loads(out) if out.strip() else {})
+    o = json.loads(out) if out.strip() else {}
+    if "internal error" in json.dumps(o):   # a gate that failed open must not make an absence-only check pass
+        raise RuntimeError("the gate hit an internal error: %s" % out[:300])
+    return rc, o
 
 
 def see(d, path):
@@ -153,6 +187,63 @@ try:
     rc, out, _ = hook("start", nogit)
     rc2, out2, _ = hook("gate", nogit)
     report(rc == 0 and out == "" and rc2 == 0 and out2 == "", "start and gate outside a git repo: nothing")
+    rc, out, _ = run(["sh", os.path.join(HERE, "overnight.sh")], env={"ART_PIPELINE_I_UNDERSTAND": ""})
+    report(rc == 2 and "--dangerously-skip-permissions" in out + _, "overnight.sh refuses to start without --yes and says why")
+    rc, out, _ = hook("start", d, env=dict(os.environ, PATH=os.devnull))
+    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet")
+
+    # 3b a compact or resume start keeps the ledger; startup and clear begin fresh
+    led_j = json.load(open(led)); led_j["granted"] = ["deadbeef"]; json.dump(led_j, open(led, "w"))
+    hook("start", d, {"source": "compact"})
+    kept = json.load(open(led))["granted"] == ["deadbeef"]
+    hook("start", d, {"source": "clear"})
+    report(kept and json.load(open(led))["granted"] == [],
+           "start with source compact keeps the ledger (grant survives); source clear resets it")
+
+    # 3b2 a burst of Reads at once: every one is recorded (review finding 11)
+    db = mkrepo(art=False); hook("start", db)
+    procs = []
+    for i in range(30):
+        pl = json.dumps({"session_id": "s1", "cwd": db, "tool_input": {"file_path": os.path.join(db, "v%02d.png" % i)}})
+        procs.append(subprocess.Popen([sys.executable, HOOK, "seen"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        procs[-1].stdin.write(pl.encode()); procs[-1].stdin.close()
+    for pr in procs:
+        pr.wait()
+    got = len(json.load(open(os.path.join(db, ".git", "art-pipeline", "s1.json")))["seen"])
+    report(got == 30, "30 Reads recorded at the same moment are all kept (%d of 30)" % got)
+
+    # 3b3 a producer run inside a quoted shell or find/xargs is still a producer (review finding 12)
+    dq = mkrepo(art=False, prod=True); hook("start", dq)
+    quoted = [pre_ for pre_ in ("blender -b -P gen.py", 'bash -c "blender -b -P gen.py"', "sh -c 'blender -b -P gen.py'",
+                                "find . -name x -exec blender -b -P gen.py {} +", "ls | xargs blender -b")]
+    got = [json.loads(hook("pre", dq, {"tool_name": "Bash", "tool_input": {"command": c}})[1] or "{}").get("hookSpecificOutput", {}).get("permissionDecision")
+           for c in quoted]
+    report(got == ["deny"] * 5, "a producer command hidden in bash -c, sh -c, find -exec or xargs is refused like a bare one: %s" % got)
+
+    # 3c config and glob edge cases (review findings 7, 13, 21)
+    A = hm.artlib
+    c0 = A.load_config(tempfile.gettempdir() + "/art-pipeline-no-config")   # defaults: no .art-pipeline.json there
+    report(all(A.is_production(f, c0) for f in ("textures/a.png", "sprites/x.png", "art/a.png", "Assets/textures/a.png")),
+           "a top-level art folder (textures/, sprites/, art/) is gated like a nested one")
+    c1 = dict(c0, exclude=["build"])
+    report(A.excluded("build/x.fbx", c1) and not A.excluded("buildings/x.fbx", c1) and not A.excluded("Template.fbx", dict(c0, exclude=["Temp"])),
+           "an exclude entry names a folder, not any path that contains the text")
+    cfgd = tempfile.mkdtemp(prefix="art-pipeline-cfg-"); TMP.append(cfgd)
+    bad_cfg = 0
+    for body in ('{"model_globs": "*.fbx"}', '{"model_glob": ["*.fbx"]}', '[1]'):
+        open(os.path.join(cfgd, ".art-pipeline.json"), "w").write(body)
+        try:
+            A.load_config(cfgd)
+        except ValueError:
+            bad_cfg += 1
+    report(bad_cfg == 3, "a config with a string where a list belongs, an unknown key, or a non-object is refused loudly")
+
+    # 3d status output survives an ASCII pipe and a fresh clone (review findings 9, 14)
+    d9 = mkrepo(art=False, prod=True)
+    write(d9, "docs/art/specs/snow.json", json.dumps({"id": "snow", "items": [{"name": "Snowman \u2603", "paths": ["a"], "parts": {}}]}))
+    rc, out, err = run([sys.executable, APPROVE, "status"], cwd=d9, env=dict(os.environ, PYTHONIOENCODING="ascii"))
+    report(rc == 0 and "Snowman" in out and "Traceback" not in err, "approve.py status prints a non-ASCII item name on an ASCII pipe")
+    report("judged against HEAD" in out, "approve.py status with no session ledger says committed approvals are judged against HEAD")
 
     # 4 seen
     see(d, os.path.join(d, "a", "..", "x.png"))
@@ -191,6 +282,15 @@ try:
     d = mkrepo(); hook("start", d); good_setup(d)
     rc, o = gate(d)
     report(rc == 0 and o == {}, "gate passes with record + fresh sheet + seen + pass")
+
+    # 9b a repo with no commits at session start still tracks a model committed during the session
+    dz = tempfile.mkdtemp(prefix="art-pipeline-empty-"); TMP.append(dz)
+    sh_git(dz, "init", "-q"); sh_git(dz, "config", "user.name", "t"); sh_git(dz, "config", "user.email", "t@example.com")
+    write(dz, ".art-pipeline.json", json.dumps({"production_paths": []}))
+    hook("start", dz)
+    write(dz, "art/hero.fbx", "m"); sh_git(dz, "add", "-A"); sh_git(dz, "commit", "-qm", "first")
+    rc, o = gate(dz)
+    report("art/hero.fbx" in o.get("reason", ""), "a repo with no commits at session start: a model committed in the session still reaches the Stop review")
 
     # 10 waived
     d = mkrepo(); hook("start", d); good_setup(d, verdict="waived")
@@ -266,7 +366,7 @@ try:
     d = dcrepo("echo ran > ran.txt exit 3"); write(d, "notes.txt", "x")
     rc, o = gate(d)
     report(o == {} and not os.path.exists(os.path.join(d, "ran.txt")), "doc_check: not run when nothing relevant changed")
-    d = dcrepo("sleep 5"); write(d, "docs/a.md", "x")
+    d = dcrepo('"%s" -c "import time; time.sleep(5)"' % sys.executable.replace("\\", "/")); write(d, "docs/a.md", "x")
     rc, out, _ = run([sys.executable, "-c", "import sys;sys.path.insert(0,%r);import artlib;artlib.DOC_TIMEOUT=1;import hook;sys.argv=['h','gate'];sys.exit(hook.main(sys.argv))" % HERE],
                      json.dumps({"session_id": "s1", "cwd": d}))
     o = json.loads(out)
@@ -401,6 +501,9 @@ try:
     dec2, _ = pre(d, "AskUserQuestion", q)
     report(dec == "deny" and "review sheet" in why and dec2 is None,
            "pre: a hand-edited or missing sheet stops the question; a fresh one lets it through")
+    q2 = json.loads(json.dumps(q)); q2["questions"][0]["options"][0]["description"] = "Approve now, no need to look."
+    dec3, why3 = pre(d, "AskUserQuestion", q2)
+    report(dec3 == "deny" and "exactly" in why3, "pre: an approval question whose options were reworded is refused")
     write(d, "docs/art/specs/powder.json", open(os.path.join(d, "docs/art/specs/powder.json")).read() + " ")
     dec, why = pre(d, "AskUserQuestion", q)
     report(dec == "deny" and "does not match" in why, "pre: a question whose token is stale is refused")
@@ -453,6 +556,12 @@ try:
     dec, why, o = bash(d, "echo v2 > Assets/Models/old.fbx", session="s3")
     report(o.get("decision") == "block" and open(os.path.join(d, "Assets/Models/old.fbx")).read() == "v1",
            "after: a changed tracked art file is put back to how it was at session start")
+    write(d, "Assets/Models/old.fbx", "mine, uncommitted")
+    hook("start", d, session="s4"); look(d, session="s4")
+    dec, why, o = bash(d, "echo v3 > Assets/Models/old.fbx", session="s4")
+    report(o.get("decision") == "block" and open(os.path.join(d, "Assets/Models/old.fbx")).read().strip() == "mine, uncommitted",
+           "after: undoing a change puts back the uncommitted version the person had at session start, not HEAD")
+    sh_git(d, "checkout", "--", "Assets/Models/old.fbx")
 
     for cmd in ("echo '{}' > docs/art/approvals/powder.json", "sed -i s/2/9/ .art-pipeline.json",
                 "python approve.py grant powder", "echo x > .claude/settings.json",
@@ -461,6 +570,8 @@ try:
         if r[0] != "deny":
             break
     gitok = pre(d, "Bash", {"command": "git add docs/art/approvals/powder.json"})[0] is None
+    gitok = gitok and pre(d, "Bash", {"command": "cd %s && git add docs/art/approvals/powder.json" % d})[0] is None
+    gitok = gitok and pre(d, "Bash", {"command": "git status && echo {} > .art-pipeline.json"})[0] == "deny"
     report(r[0] == "deny" and gitok,
            "pre: Bash cannot touch approvals, the config, plugin settings or the ledger, or disable plugins; git can commit")
     ok = all(pre(d, t, {"file_path": os.path.join(d, f)})[0] == "deny" for t, f in
@@ -468,8 +579,49 @@ try:
               ("Write", ".claude/settings.json"), ("Write", ".claude/settings.local.json"),
               ("Write", ".git/art-pipeline/s1.json")))
     report(ok, "pre: Write/Edit cannot touch approvals, the config, plugin settings or the ledger")
+    sw = ".claude/" + hm.artlib.MODE_FILE
+    write(d, "models/hero.fbx", "m")
+    report(pre(d, "Write", {"file_path": os.path.join(d, sw)})[0] == "deny"
+           and pre(d, "Bash", {"command": "echo '{\"unattended\":\"on\"}' > " + sw})[0] == "deny",
+           "pre: neither Write nor Bash can create the switch file that turns the approval gate off")
     rc, _, err = run([sys.executable, APPROVE, "grant", "powder"], cwd=d)
     report(rc == 1 and "real terminal" in err, "approve.py grant refuses without a real terminal")
+    if os.name != "nt":
+        import pty
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)   # item() writes into the outer d
+        write(d, ".git/art-pipeline/broken.json", "{not json")
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(d); os.execv(sys.executable, [sys.executable, APPROVE, "grant", "powder"])
+        time.sleep(1.5); os.write(fd, b"powder\n"); time.sleep(1.0)
+        txt = b""
+        try:
+            while True:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                txt += chunk
+        except OSError:
+            pass
+        os.waitpid(pid, 0)
+        report(b"Approved:" in txt, "approve.py grant approves when the id is typed at a real terminal")
+        report(b"broken.json" in txt and b"COMMIT IT" in txt,
+               "approve.py grant still reports the approval when one ledger is unreadable, names it, and says to commit")
+        d = d_keep
+        # a CR in the spec text must not make the sheet permanently stale; a reference the human cannot see is refused
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d)
+        sp = spec(d)
+        sp["items"][0]["parts"]["model"]["references"][0]["source"] = "line one\r\nline two, a long citation"
+        write(d, "docs/art/specs/powder.json", json.dumps(sp))
+        check(d)
+        sp_loaded, _p = hm.artlib.validate_spec(d, hm.artlib.load_config(d), "powder")
+        report(hm.sheet.is_current(d, hm.artlib.load_config(d), "powder", sp_loaded), "a spec text with a carriage return still gives a current review sheet")
+        write(d, "docs/art/reference/powder/notes.pdf", "pdf")
+        sp["items"][0]["parts"]["model"]["references"][0]["file"] = "docs/art/reference/powder/notes.pdf"
+        write(d, "docs/art/specs/powder.json", json.dumps(sp))
+        _sp, probs = hm.artlib.validate_spec(d, hm.artlib.load_config(d), "powder")
+        report(any("cannot be shown" in x for x in probs), "a reference file type the review sheet cannot show is refused")
+        d = d_keep
     rc, o = gate(d)
     report("- Assets/Anim/musk0.anim\n" not in o.get("reason", "") + "\n",  # its frame-sheet line is a later test's
            "gate: art covered by an approval passes")
@@ -489,6 +641,8 @@ try:
     r = [gate(d)[1] for _ in range(4)]
     report(all(x.get("decision") == "block" and "not written by a human grant" in x.get("reason", "") for x in r),
            "gate: a forged approval, even committed, blocks every time and is never released")
+    rc, out, _ = run([sys.executable, REVIEW, "status"], cwd=d)
+    report("BLOCK  docs/art/approvals/powder.json" in out, "review.py status shows a forged approval as BLOCK, not PASS")
     o = after(d)
     report(not os.path.exists(os.path.join(d, "docs/art/approvals/powder.json")) and o.get("decision") == "block",
            "after: a forged approval that was committed is removed from the working tree too")
@@ -566,7 +720,7 @@ try:
     dec2, _ = pre(d, "Bash", {"command": "cd /tmp && python3 render.py movie musketeer reload --res 480 2>&1 | tail -3"})
     report(dec == "deny" and "did not cover aim" in why and dec2 is None,
            "a pass on one clip of an item does not unlock a movie of another clip; flags, paths and pipes are ignored")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 2")
     dec, why = pre(d, "Bash", movie)
     rc, g = gate(d)
@@ -604,13 +758,23 @@ try:
            "pre: a command run from outside the repo (cd into it, or an absolute path) is judged by that repo's rules")
     report(pre_from(elsewhere, "Write", {"file_path": os.path.join(d, "Assets/Other/x.anim")}) == "deny",
            "pre: a Write to an art file in another repo than the working directory is gated by that repo")
+    rec_h = hm.artlib.write_approval(d, hm.artlib.load_config(d), {"id": "crlf", "items": []})
+    ap = os.path.join(d, hm.artlib.load_config(d)["approval_dir"], "crlf.json")
+    raw = open(ap, "rb").read(); open(ap, "wb").write(raw.replace(b"\n", b"\r\n"))
+    report(hm.artlib.human_granted(d, {"granted": [rec_h], "start": ""}, os.path.relpath(ap, d).replace(os.sep, "/")),
+           "a granted approval still reads as human after a checkout rewrites its line endings to CRLF")
+    os.remove(ap)
+    if os.name != "nt":
+        link = os.path.join(elsewhere, "repo-link"); os.symlink(d, link)
+        report(pre_from(link, "Write", {"file_path": ".art-pipeline.json"}) == "deny",
+               "pre: a working directory that is a symlink to the repo gets the same protection as the real path")
     cmd = "cd %s && mkdir -p Assets/Audio && echo boom > Assets/Audio/sneak.wav" % fd
     subprocess.run([shutil.which("bash") or "sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     rc, out, _ = hook("after", d, {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": elsewhere})
     o = json.loads(out) if out.strip() else {}
     report(o.get("decision") == "block" and not os.path.exists(os.path.join(d, "Assets/Audio/sneak.wav")),
            "after: art made by a command that cd'd into the repo is still undone")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 3")   # stale check, edited while the session sits elsewhere
     rc, out, _ = hook("gate", d, {"cwd": elsewhere})
     o = json.loads(out) if out.strip() else {}
@@ -635,7 +799,7 @@ try:
     dec, why = pre(d, "Bash", movie)
     report(dec == "deny" and "no clip review" in why and "--views top" in why,
            "clip review: a checked clip still needs a review showing the top view before a movie")
-    time.sleep(0.02)
+    tick()
     sheet = write(d, "docs/art/sheets/reload.png", "png")
 
     def clip_rec(*extra, views=("top", "side"), clips=("reload",)):
@@ -651,7 +815,7 @@ try:
     dec3, why3 = pre(d, "Bash", {"command": "python render.py movie musketeer aim"})
     report(dec == "deny" and "was not opened" in why and dec2 is None and dec3 == "deny",
            "clip review: its sheet must be opened this session, and it covers only the clips it names")
-    time.sleep(0.02)
+    tick()
     write(d, "Tools/anim/clip.py", "pose = 2")
     checked("python clip_check.py musketeer reload", "PASS  musketeer reload\n")
     dec, why = pre(d, "Bash", movie)
@@ -860,6 +1024,26 @@ try:
     d = mkrepo()
     rc, out, _ = run([SH, RUN, "start"], json.dumps({"session_id": "s1", "cwd": d}))
     report(rc == 0 and "art-pipeline:" in out, "run.sh start with a real interpreter reaches hook.py")
+    rc, out, _ = run([SH, RUN, "pre"], "", env=env_np)
+    report(rc == 0 and "NOT checked" in out, "run.sh pre: no interpreter -> says art writes are not checked")
+    rc, out, _ = run([SH, RUN, "start"], json.dumps({"session_id": "s1", "cwd": d}), env={"ART_PIPELINE_PYTHON": "/nonexistent/py thon"})
+    report(rc == 0 and "not a working interpreter" in out, "run.sh start: an unusable ART_PIPELINE_PYTHON is named, then another interpreter is used")
+    dn = mkrepo()
+    rc, out, _ = run([sys.executable, HOOK, "pre"], json.dumps({"session_id": "s1", "cwd": dn, "tool_name": "PowerShell",
+                     "tool_input": {"command": "Set-Content .art-pipeline.json '{}'"}}))
+    report("deny" in out, "pre: the PowerShell tool is guarded like Bash")
+
+    # angle-review runner: a typo, a stray .json and a failed page are loud (review batch 17)
+    adir = os.path.join(HERE, "..", "skills", "angle-review-sheets", "scripts")
+    ad = tempfile.mkdtemp(prefix="art-pipeline-angles-"); TMP.append(ad)
+    write(ad, "angle-review.json", json.dumps({"characters": {"Knight": {}}}))
+    rc, out, err = run([sys.executable, os.path.join(adir, "run_all.py"), "--config", os.path.join(ad, "angle-review.json"),
+                        "--out", os.path.join(ad, "out"), "--only", "Knigth"])
+    report(rc != 0 and "unknown character" in (out + err), "run_all.py: a misspelled --only name stops the run instead of reporting success")
+    write(ad, "out/A.json", json.dumps({"clips": []})); write(ad, "out/B.json", json.dumps({"bad": 1}))
+    rc, out, err = run([sys.executable, os.path.join(adir, "review_page.py"), os.path.join(ad, "out")])
+    report(rc != 0 and "SKIP B.json" in out and os.path.exists(os.path.join(ad, "out", "review.html")),
+           "review_page.py: a .json that is not a character index is named and skipped, and the run exits non-zero")
 
     # the frame-sheet comparison: one camera for both renderers, and compare scores what it lays side by side
     sdir = os.path.join(HERE, "..", "skills", "frame-sheet-compare", "scripts")
@@ -872,6 +1056,7 @@ try:
         from PIL import Image
     except ImportError:
         print("    (skipped the compare check: it needs numpy and Pillow)")
+        report(not os.environ.get("CI"), "the compare check ran (CI must install numpy and Pillow, not skip it)")
     else:
         d = tempfile.mkdtemp(prefix="art-pipeline-cmp-")
         TMP.append(d)
@@ -894,6 +1079,55 @@ try:
                and "RESULT idle: FAIL worst overlap 0.000" in out_diff and "RESULT rest pose: PASS" in out_diff
                and os.path.isfile(os.path.join(d, "compare_u_1.png")),
                "frame sheets: compare passes identical sheets and fails a pose that moved, naming the clip")
+        blank = np.full((16, 16, 3), 50, np.uint8)
+        for name in ("e1", "e2"):
+            Image.fromarray(blank).save(os.path.join(d, "raw", name + ".png"))
+            with open(os.path.join(d, "raw", name + ".json"), "w", encoding="utf-8") as fh:
+                json.dump(dict(meta, name=name), fh)
+        rc_blank, out_blank, _ = run([sys.executable, pages, "compare", d, "e1", "e2"])
+        report(rc_blank == 1 and "empty silhouette in both" in out_blank,
+               "frame sheets: two blank sheets FAIL the comparison instead of scoring a perfect match")
+        for name, sha in (("cu", "aaa"), ("cb", "bbb")):
+            Image.fromarray(figure).save(os.path.join(d, "raw", name + ".png"))
+            with open(os.path.join(d, "raw", name + ".json"), "w", encoding="utf-8") as fh:
+                json.dump(dict(meta, name=name, camera_sha=sha), fh)
+        rc_cam, out_cam, err_cam = run([sys.executable, pages, "compare", d, "cu", "cb"])
+        report(rc_cam != 0 and "frame_camera.txt changed" in (out_cam + err_cam),
+               "frame sheets: compare refuses two sheets rendered with different camera settings")
+        vdir = os.path.join(d, "views"); os.makedirs(vdir)
+        mdir = os.path.join(HERE, "..", "skills", "model-build", "scripts")
+        for n, size in (("three_quarter", 32), ("front", 32), ("side", 16), ("wireframe", 32)):
+            Image.fromarray(np.full((size, size, 3), 90, np.uint8)).save(os.path.join(vdir, n + ".png"))
+        rc_rs, out_rs, err_rs = run([sys.executable, os.path.join(mdir, "review_sheet.py"), "--views", vdir, "--out", os.path.join(d, "s.png")])
+        report(rc_rs != 0 and "side.png is 16x16" in (out_rs + err_rs) and "Traceback" not in err_rs,
+               "review_sheet.py: views of different sizes are refused, naming the odd one")
+        with open(os.path.join(d, "raw", "nopic.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(meta, name="nopic"), fh)
+        for nm in os.listdir(os.path.join(d, "raw")):   # label also reads each sheet's engine
+            if nm.endswith(".json"):
+                jp = os.path.join(d, "raw", nm); mj = json.load(open(jp)); mj["engine"] = "unity"; json.dump(mj, open(jp, "w"))
+        rc_lab, out_lab, _ = run([sys.executable, pages, "label", d])
+        report(rc_lab == 0 and "skipped nopic: no picture" in out_lab, "frame sheets: label skips a sheet with no picture and says so")
+
+    dr = tempfile.mkdtemp(prefix="art-pipeline-ush-"); TMP.append(dr)
+    if shutil.which("bash"):
+        ush = os.path.join(sdir, "unity_frame_sheets.sh")
+        rc, out, err = run(["bash", ush, "--project", os.path.join(dr, "no-such-project"), "--out", os.path.join(dr, "o"), "Assets/X.prefab"])
+        rc2, out2, err2 = run(["bash", ush, "--gap", "A"])
+        report(rc == 2 and "not a Unity project" in err and rc2 == 2 and "--gap needs two bone names" in err2,
+               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created")
+        report(not os.path.exists(os.path.join(dr, "o")), "unity_frame_sheets.sh: a refused run leaves no output folder behind")
+
+    # a rest-pose comparison that compared no bones proves nothing (review batch 18)
+    write(dr, "r.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "bones": [], "mismatch": [], "only_in_model": ["Hips"]}))
+    write(dr, "ok.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "bones": [{"bone": "Hips", "deg": 0}], "mismatch": []}))
+    report(any("compared 0 bones" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "r.json"}))
+           and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
+           "a rest-pose comparison of zero bones is a problem; one that compared bones is not")
+    write(dr, "loose.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "max_deg": 180, "bones": [{"bone": "Hips", "deg": 90}], "mismatch": []}))
+    report(any("max-deg" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "loose.json"}))
+           and hm.artlib.anim_asset("animations/walk.fbx", hm.artlib.load_config(dr)),
+           "a rest-pose comparison made with a loose --max-deg is refused; a clip folder at the repo root is gated")
 
     # reviewer records: skip only the Read requirement
     def reviewer_record(d, name="art-reviewer"):
@@ -912,6 +1146,20 @@ try:
     rc_r, err_r, _s = reviewer_record(d)
     rc, o = rv_gate(d)
     report(rc_r == 0 and rc == 0 and o == {}, "reviewer record passes the gate with no Read of the sheet")
+
+    d = mkrepo(); hook("start", d, session="rv")
+    now = time.time()
+    write(d, "art/hero.fbx", "m", mtime=now - 100)
+    write(d, "docs/art/sheets/hero.png", "png", mtime=now - 50)
+    sf = write(d, "seen.txt", "front and side match the concept; the \"red\" cloak, `horns` and $tail are all present")
+    rc_sf, _, err_sf = run([sys.executable, REVIEW, "record", "--model", "art/hero.fbx", "--sheet", "docs/art/sheets/hero.png",
+                            "--reviewer", "art-reviewer", "--verdict", "pass", "--seen-file", sf], cwd=d)
+    recs = glob.glob(os.path.join(d, "**", "*.review.json"), recursive=True)
+    rc_both, _, err_both = run([sys.executable, REVIEW, "record", "--model", "art/hero.fbx", "--sheet", "docs/art/sheets/hero.png",
+                                "--verdict", "pass", "--seen", SEEN_TXT, "--seen-file", sf], cwd=d)
+    report(rc_sf == 0 and len(recs) == 1 and "`horns` and $tail" in open(recs[0], encoding="utf-8").read()
+           and rc_both != 0 and "exactly one" in err_both,
+           "review.py --seen-file keeps quotes, backticks and $ intact; giving both --seen and --seen-file is refused")
 
     d = mkrepo(); hook("start", d, session="rv")
     rc_r, err_r, sheet = reviewer_record(d)
@@ -957,6 +1205,11 @@ try:
     hook("pre", home, {"tool_name": "Bash", "tool_input": {"command": 'git -C "%s" status' % other}}, session="two")
     rc3, out3, _ = hook("gate", home, session="two")
     report("theirs.fbx" not in out3, "gate: a repo first used mid-session is baselined, its earlier dirty art is not listed")
+    write(other, "docs/art/sheets/o.png", "png")
+    hook("seen", home, {"tool_input": {"file_path": os.path.join(other, "docs/art/sheets/o.png")}}, session="two")
+    led_o = json.load(open(os.path.join(other, ".git/art-pipeline/two.json")))
+    report(any(x["path"].endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
+           "seen: a sheet opened in another registered repo is recorded in that repo's ledger")
     write(other, "art/mine.fbx", "made after the baseline")
     rc4, out4, _ = hook("gate", home, session="two")
     report("art/mine.fbx" in out4 and "theirs.fbx" not in out4, "gate: art made in that repo afterwards is listed")
@@ -1041,6 +1294,9 @@ try:
     rc, out, _ = hook("gate", d, session="oldled")
     report("art/own.fbx" in out and "art/merged.fbx" not in out,
            "gate: a ledger from before `began` existed still leaves merged-in art out and lists the session's own commit")
+except BaseException:
+    print("\nverify.py stopped after check %d (%s); the checks after it did not run." % (STEP, LAST), file=sys.stderr)
+    raise
 finally:
     for t in TMP:
         shutil.rmtree(t, ignore_errors=True)

@@ -1,8 +1,8 @@
 {
  "name": "CrusaderBoss_blender",
  "engine": "blender",
- "asset": "C:/Users/Ayden's mini/Desktop/GameDev/PlunderSpell/.claude/worktrees/anim-frame-sheets-c8c953/Assets/Models/ArtBible/Enemies/High/CrusaderBoss/CrusaderBoss.fbx",
- "clips_from": "C:/Users/Ayden's mini/Desktop/GameDev/PlunderSpell/.claude/worktrees/anim-frame-sheets-c8c953/Assets/Models/ArtBible/Animations/Crusader_Signature.fbx",
+ "asset": "<PlunderSpell>/Assets/Models/ArtBible/Enemies/High/CrusaderBoss/CrusaderBoss.fbx",
+ "clips_from": "<PlunderSpell>/Assets/Models/ArtBible/Animations/Crusader_Signature.fbx",
  "cell": [
   240,
   320
@@ -17,7 +17,7 @@
   "gap": "Hand.L Hand.R",
   "dir": "Greatsword"
  },
- "rest_pose": "C:\\Users\\Ayden's mini\\vtmp\\repro\\CrusaderBoss_rest.json",
+ "rest_pose": "<scratch>/CrusaderBoss_rest.json",
  "rows": [
   {
    "label": "rest pose",

@@ -14,11 +14,14 @@ top to bottom, then the next column to the right). The last line is RESULT <Char
 """
 
 import argparse
+import functools
 import glob
 import importlib.util
 import json
 import math
 import os
+import re
+import shutil
 import sys
 import subprocess
 import tempfile
@@ -42,13 +45,16 @@ CFG = {}
 
 def load_config(path):
     global ANIMS, AGENT_YAW
-    CFG.update(json.load(open(path, encoding="utf-8")))
+    with open(path, encoding="utf-8-sig") as fh:   # a config saved with a byte-order mark still loads
+        CFG.update(json.load(fh))
     base = os.path.dirname(os.path.abspath(path))
     ANIMS = os.path.join(base, CFG["clips_dir"])
     if CFG.get("agent_yaw_file"):
         spec = importlib.util.spec_from_file_location("agent_yaw", os.path.join(base, CFG["agent_yaw_file"]))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        if not hasattr(mod, "AGENT_YAW"):
+            sys.exit(f"{CFG['agent_yaw_file']} defines no AGENT_YAW dictionary")
         AGENT_YAW = mod.AGENT_YAW
     CFG["_base"] = base
 
@@ -57,6 +63,9 @@ def find_blend(character):
     hits = glob.glob(os.path.join(CFG["_base"], CFG["model_glob"].replace("{character}", character)))
     if not hits:
         sys.exit(f"no model for {character} matching {CFG['model_glob']}")
+    hits = sorted(hits)
+    if len(hits) > 1:
+        print(f"NOTE {character}: {len(hits)} files match {CFG['model_glob']}; using {hits[0]}", flush=True)
     return hits[0]
 
 
@@ -155,7 +164,13 @@ def render_tile(path):
 def clip_actions(fbx):
     before_objects, before_actions = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.fbx(filepath=fbx)
-    source = next(o for o in bpy.data.objects if o not in before_objects and o.type == "ARMATURE")
+    new = [o for o in bpy.data.objects if o not in before_objects]
+    for o in new:
+        if o.type != "ARMATURE":
+            o.hide_render = True   # a mesh inside a clip file must not draw at the origin of every tile
+    source = next((o for o in new if o.type == "ARMATURE"), None)
+    if source is None:
+        sys.exit(f"{fbx}: the file holds no armature (import failed or it has no skeleton)")
     actions = [a for a in bpy.data.actions if a not in before_actions]
     return source, actions
 
@@ -169,6 +184,19 @@ def main():
     parser.add_argument("--only", nargs="*", default=None)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     load_config(args.config)
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg not found on PATH: the videos cannot be made")
+    os.makedirs(args.out, exist_ok=True)
+    old_index = os.path.join(args.out, f"{args.character}.json")
+    kept = {}
+    if os.path.exists(old_index):
+        if args.only:   # a partial run keeps the clips it does not redraw
+            try:
+                with open(old_index, encoding="utf-8") as fh:
+                    kept = {c["clip"]: c for c in json.load(fh)["clips"]}
+            except (OSError, ValueError, KeyError, TypeError):
+                kept = {}
+        os.remove(old_index)   # a failed re-render must not leave the last run's index to be shown as current
     entry = CFG["characters"].get(args.character)
     if entry is None:
         sys.exit(f"unknown character {args.character}; known: {', '.join(CFG['characters'])}")
@@ -177,8 +205,15 @@ def main():
         sys.exit(f"{args.character} has no clip files")
 
     bpy.ops.wm.open_mainfile(filepath=find_blend(args.character))
-    model = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    global FPS
+    FPS = int(CFG.get("fps") or bpy.context.scene.render.fps or 30)   # video speed and agent-turn timing follow the clips' rate
+    armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+    if len(armatures) != 1:
+        sys.exit(f"{args.character}: the model file must hold exactly one armature, it holds {len(armatures)}")
+    model = armatures[0]
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.hide_render]
+    if not meshes:
+        sys.exit(f"{args.character}: the model file holds no visible mesh to draw")
     floor, cam = set_up_scene(model, meshes, VIDEO_SIZE)
     for pb in model.pose.bones:
         pb.rotation_mode = "QUATERNION"
@@ -195,20 +230,32 @@ def main():
     index = []          # one entry per clip: its video and its sheet strips
     started = time.time()
     base_yaw = model.rotation_euler.z
+    found = []          # every clip name in the files, to say what --only could have matched
 
     for name in files:
         path = os.path.join(ANIMS, name)
         source, actions = clip_actions(path)
+        model.rotation_euler.z = base_yaw   # the last clip ended turned: measure this file against the model's own pose
+        bpy.context.view_layer.update()
         source_world, model_world = source.matrix_world.copy(), model.matrix_world.copy()
         source_origin, model_origin = source_world.to_translation(), model_world.to_translation()
         legs = ("UpperLeg.L", "LowerLeg.L")
         if not all(b in model.data.bones and b in source.data.bones for b in legs):
             legs = [b.name for b in model.data.bones if b.name in source.data.bones]    # a rig without legs: every shared bone
+        if not legs:
+            sys.exit(f"{name}: no bone name matches the model's rig, so the clip cannot be applied: rename them to agree")
         scale = leg_length(model, legs) / leg_length(source, legs)
         model_rotation = model_world.to_quaternion()
         shared = [b for b in order if b in source.pose.bones]
+        if not shared:
+            sys.exit(f"{name}: no bone name matches the model's rig ({', '.join(list(source.pose.bones.keys())[:5])} ... vs "
+                     f"{', '.join(list(model.pose.bones.keys())[:5])} ...): rename them to agree")
+        if len(shared) < 0.5 * len(model.pose.bones):
+            print(f"NOTE {args.character} {name}: only {len(shared)} of {len(model.pose.bones)} bones match; "
+                  f"the model will be barely posed", flush=True)
         for action in sorted(actions, key=lambda a: a.name):
             clip = action.name.split("|")[-1]
+            found.append(clip)
             if args.only and clip not in args.only:
                 continue
             source.animation_data_create()
@@ -257,7 +304,12 @@ def main():
             top_ortho = max(2 * reach * 1.12, height * 0.4)
 
             # Pass 2: draw each frame from the four angles at video size, keep a small copy for the sheet.
-            clip_dir = f"{len(index) + 1:02d}_{clip}"
+            safe = re.sub(r"[^A-Za-z0-9._-]+", "_", clip)   # a clip name can hold characters a file name cannot
+            was = re.match(r"videos/[^/]+/(\d+)_", kept[clip]["video"]) if clip in kept else None
+            number_of_clip = int(was.group(1)) if was else 1 + max(
+                [int(re.match(r"videos/[^/]+/(\d+)_", c["video"]).group(1)) for c in list(kept.values()) + index
+                 if re.match(r"videos/[^/]+/(\d+)_", c["video"])] or [0])
+            clip_dir = f"{number_of_clip:02d}_{safe}"
             video_rel = f"videos/{args.character}/{clip_dir}.mp4"
             video = start_video(os.path.join(args.out, video_rel))
             frames = []
@@ -284,12 +336,24 @@ def main():
                 video.stdin.write(video_frame(big, clip, number, total).tobytes())
                 frames.append((number, [im.resize((args.tile, args.tile), Image.LANCZOS) for im in big]))
             video.stdin.close()
-            video.wait()
+            if video.wait() != 0:
+                sys.exit(f"{args.character} {clip}: ffmpeg failed (exit {video.returncode}); no video was written")
             strips = write_strips(args, clip_dir, clip, frames)
             index.append({"clip": clip, "frames": len(frames), "fps": FPS, "video": video_rel, "strips": strips})
             print(f"{args.character} {clip}: {len(frames)} frames ({time.time() - started:.0f}s)", flush=True)
         bpy.data.objects.remove(source)
 
+    if not index:
+        sys.exit(f"{args.character}: no clip was rendered (--only={args.only}); clips in the files: {', '.join(sorted(set(found))) or 'none'}")
+    for name in (args.only or []):
+        if name not in found:
+            print(f"NOTE {args.character}: --only {name} matched no clip", flush=True)
+    redrawn = {c["clip"] for c in index}
+    index = [c for c in kept.values() if c["clip"] not in redrawn] + index   # a partial run keeps the others
+    index.sort(key=lambda c: c["video"])
+    unused = sorted(set(AGENT_YAW) - set(found))
+    if unused:
+        print(f"NOTE {args.character}: agent_yaw_file names clips no file holds: {', '.join(unused)}", flush=True)
     if SCALE_CLAMPED:
         print(f"NOTE {args.character}: scale above 5 drawn as 1 on {SCALE_CLAMPED}", flush=True)
     with open(os.path.join(args.out, f"{args.character}.json"), "w", encoding="utf-8") as fh:
@@ -297,13 +361,18 @@ def main():
     print(f"RESULT {args.character}: {sum(c['frames'] for c in index)} frames, {len(index)} clips, {len(index)} videos -> {args.out}", flush=True)
 
 
-def font(size, bold=True):
-    for name in ("arialbd.ttf" if bold else "arial.ttf", "DejaVuSans-Bold.ttf"):
+@functools.lru_cache(maxsize=None)
+def font(size):
+    for name in ("arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans.ttf", "arial.ttf"):
         try:
             return ImageFont.truetype(name, size)
         except OSError:
             continue
-    return ImageFont.load_default()
+    print("NOTE: no TrueType font found; frame numbers use Pillow's built-in font", flush=True)
+    try:
+        return ImageFont.load_default(size)   # Pillow 10.1 and later honours the size
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def start_video(path):

@@ -20,32 +20,46 @@
                                         <dir>/compare_<unity name>_<n>.png pages and compare_<unity name>.json, prints
                                         one RESULT line per row and one for the sheet; exit 1 if any cell is under
                                         --min-overlap or a clip is missing on either side
-Needs Pillow.
+Needs numpy and Pillow.
 """
 import argparse
 import glob
 import json
 import os
+import re
 import sys
 
-import numpy as np
-from PIL import Image, ImageDraw
+
+def die(message):
+    """Exit 2: the tool could not run (exit 1 is kept for a comparison that ran and failed)."""
+    print(message, file=sys.stderr)
+    sys.exit(2)
+
+
+try:
+    import numpy as np
+    from PIL import Image, ImageDraw
+except ImportError:
+    die("frame_sheet_pages: needs numpy and Pillow: pip install numpy pillow")
 
 LEFT, TOP = 190, 36
 BG, INK, DIM = (40, 40, 46), (232, 232, 232), (200, 200, 120)
 
 
-def sheets(d):
+def sheets(d, need_png=True):
+    """Every sheet in <d>/raw. A sheet with no picture is a failure when the picture is needed (compare), but
+    `probes` reads only the JSON, and label and pages say which sheets they skipped instead of stopping."""
     out = []
     for j in sorted(glob.glob(os.path.join(d, "raw", "*.json"))):
         with open(j, encoding="utf-8") as fh:
             meta = json.load(fh)
         meta["raw"] = j[:-5] + ".png"
-        if not os.path.isfile(meta["raw"]):
-            sys.exit("frame_sheet_pages: %s has no picture %s" % (j, meta["raw"]))
+        if need_png and not os.path.isfile(meta["raw"]):
+            print("skipped %s: no picture %s" % (os.path.basename(j)[:-5], os.path.basename(meta["raw"])))
+            continue
         out.append(meta)
     if not out:
-        sys.exit("frame_sheet_pages: no sheets in %s/raw - render them first" % d)
+        die("frame_sheet_pages: no sheet with a picture in %s/raw - render them first" % d)
     return out
 
 
@@ -83,7 +97,13 @@ def label(d):
 
 def pages(d, clips, frames, per_page, blender):
     ms = [m for m in sheets(d) if blender or m["engine"] != "blender"]
+    if not ms:
+        die("frame_sheet_pages: no Unity sheet to page; add --blender to include the Blender sheets")
     w, h = ms[0]["cell"]
+    if any(m["cell"] != ms[0]["cell"] for m in ms):
+        die("frame_sheet_pages: the sheets differ in cell size, so they cannot share a page")
+    if any(f >= m["steps"] for m in ms for f in frames):
+        die("frame_sheet_pages: --frames must be below each sheet's steps (%s)" % ", ".join(str(m["steps"]) for m in ms))
     cells_per = 1 + len(clips) * len(frames)
     rows_img = []
     for m in ms:
@@ -124,7 +144,7 @@ def fmt(p):
 
 def probes(d):
     ms = []
-    for m in sheets(d):
+    for m in sheets(d, need_png=False):
         if any(row.get("probe") for row in m["rows"]):
             ms.append(dict(m, key="probe"))
         if any(row.get("probe_clip_rig") for row in m["rows"]):
@@ -133,7 +153,7 @@ def probes(d):
     if any("dir" in (row.get(m["key"]) or {}) for m in ms for row in m["rows"]):
         ms = [m for m in ms if any("dir" in (row.get(m["key"]) or {}) for row in m["rows"])]
     if not ms:
-        sys.exit("frame_sheet_pages: no sheet has probes - render with --gap and/or --dir")
+        die("frame_sheet_pages: no sheet has probes - render with --gap and/or --dir")
     labels = []
     for m in ms:
         for row in m["rows"]:
@@ -176,9 +196,10 @@ def near(mask, r):
 
 
 def overlap(us, bs, r):
-    """The lower of: the share of Unity's silhouette within r pixels of Blender's, and the other way round."""
+    """The lower of: the share of Unity's silhouette within r pixels of Blender's, and the other way round.
+    Two empty silhouettes score 0: a model drawn in neither engine is a failure, not a perfect match."""
     if not us.any() and not bs.any():
-        return 1.0
+        return 0.0
     if not us.any() or not bs.any():
         return 0.0
     return float(min((us & near(bs, r)).sum() / us.sum(), (bs & near(us, r)).sum() / bs.sum()))
@@ -189,14 +210,17 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
     for name in (unity_name, blender_name):
         path = os.path.join(d, "raw", name + ".json")
         if not os.path.isfile(path):
-            sys.exit("frame_sheet_pages: no %s - render it first" % path)
+            die("frame_sheet_pages: no %s - render it first" % path)
         with open(path, encoding="utf-8") as fh:
             metas[name] = json.load(fh)
     um, bm = metas[unity_name], metas[blender_name]
     if (um["cell"], um["steps"], um["views"]) != (bm["cell"], bm["steps"], bm["views"]):
-        sys.exit("frame_sheet_pages: the two sheets differ in cell, steps or views; render Blender with --match")
+        die("frame_sheet_pages: the two sheets differ in cell, steps or views; render Blender with --match")
+    if um.get("camera_sha") and bm.get("camera_sha") and um["camera_sha"] != bm["camera_sha"]:
+        die("frame_sheet_pages: frame_camera.txt changed between the Unity and Blender renders (fov, angles, light "
+                 "or background differ); render both again")
     if abs(um.get("frame", {}).get("height", -1) - bm.get("frame", {}).get("height", -2)) > 1e-4:
-        sys.exit("frame_sheet_pages: the two sheets are framed on different heights; render Blender with --match %s"
+        die("frame_sheet_pages: the two sheets are framed on different heights; render Blender with --match %s"
                  % os.path.join(d, "raw", unity_name + ".json"))
     ua = np.asarray(Image.open(os.path.join(d, "raw", unity_name + ".png")).convert("RGB"))
     ba = np.asarray(Image.open(os.path.join(d, "raw", blender_name + ".png")).convert("RGB"))
@@ -206,6 +230,11 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
     b_rows = {r["label"]: i for i, r in enumerate(bm["rows"]) if not r.get("missing")}
     labels = [r["label"] for r in um["rows"]] + [r["label"] for r in bm["rows"]
                                                   if r["label"] not in {x["label"] for x in um["rows"]}]
+    for nm, mt in ((unity_name, um), (blender_name, bm)):
+        seen_labels = [r["label"] for r in mt["rows"]]
+        dup = sorted({x for x in seen_labels if seen_labels.count(x) > 1})
+        if dup:
+            die("frame_sheet_pages: duplicate clip label(s) in %s: %s" % (nm, ", ".join(dup)))
     u_rows = {r["label"]: i for i, r in enumerate(um["rows"])}
     report, bands, failed = [], [], 0
     for label in labels:
@@ -225,6 +254,8 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
                 continue
             us, bs = silhouette(uc, ubg), silhouette(bc, bbg)
             iou = overlap(us, bs, tolerance)
+            if not us.any() and not bs.any():
+                row["empty"] = True
             row["overlap"][str(c)] = round(iou, 3)
             over = np.full((h, w, 3), BG, dtype=np.uint8)
             over[us | bs] = (225, 225, 225)
@@ -240,6 +271,8 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
             worst = min(row["overlap"].values())
             row["worst"] = worst
             verdict = ("PASS" if worst >= min_overlap else "FAIL") + " worst overlap %.3f" % worst
+            if row.get("empty"):
+                verdict = "FAIL empty silhouette in both renders (nothing was drawn) - " + verdict
         if verdict.startswith("FAIL"):
             failed += 1
         row["verdict"] = verdict
@@ -276,6 +309,10 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
                    "rows": report}, fh, indent=1)
         fh.write("\n")
     print("pages: %s" % ", ".join(pages))
+    stale = sorted(f for f in os.listdir(d) if re.fullmatch(r"compare_%s_\d+\.png" % re.escape(unity_name), f)
+                   and os.path.join(d, f) not in pages)
+    if stale:
+        print("NOTE: older pages from an earlier run are still in %s and may show stale results: %s" % (d, ", ".join(stale)))
     print("RESULT %s vs %s: %s, %d of %d rows under %.2f overlap or missing"
           % (unity_name, blender_name, "FAIL" if failed else "PASS", failed, len(report), min_overlap))
     return failed == 0

@@ -32,7 +32,7 @@ shrunk to pass.
 
 ## Steps
 
-1. **Set up Blender as a Python module**: `sh scripts/setup_bpy.sh` (from this skill's folder).
+1. **Set up Blender as a Python module**: `sh "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/setup_bpy.sh"`.
    It finds a Python that matches a `bpy` wheel and installs it with Pillow. Cycles on CPU only:
    EEVEE and Workbench abort without a GPU. `references/tooling.md` has the rest.
 2. **Build by blueprint, never by hand-edit.** Fix the generator, not its output, so a rebuild
@@ -41,8 +41,8 @@ shrunk to pass.
 3. **Render and compose the review sheet** for every model you touch:
 
    ```bash
-   python3.11 scripts/render_views.py <model.fbx|.glb|.blend> --out <dir>
-   python3 scripts/review_sheet.py --concept <concept.png> --views <dir> --title "<Name>" --out <sheet.png>
+   "<BPY_PYTHON>" "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/render_views.py" <model.fbx|.glb|.blend> --out <dir>
+   "<BPY_PYTHON>" "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/review_sheet.py" --concept <concept.png> --views <dir> --title "<Name>" --out <sheet.png>
    ```
 
    Projects with their own renderer use it instead; the gate only

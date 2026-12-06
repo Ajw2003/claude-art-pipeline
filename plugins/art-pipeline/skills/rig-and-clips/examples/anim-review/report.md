@@ -12,7 +12,7 @@ Not checked: how the clips blend into each other, the Lantern Warden (it has its
 | `overview_1.png` to `overview_3.png` | Every enemy: rest pose, idle, two walk frames, two run frames. Start here. |
 | `<Enemy>.png` | One enemy in full: a row per clip, five moments each; left half three-quarter view, right half side view. Top row is the rest pose. |
 | `CrusaderBoss_blender.png` | The Crusader's six clips rendered in Blender on his model's skeleton, rows in this order: death, chop, idle, sweep, thrust, roar. |
-| `approved/crusader_*.png` | The Crusader review sheets approved on 2026-11-14 (branch `agent/amazing-edison-fo85hr`), the target look. |
+| `approved/crusader_*.png` | The Crusader review sheets approved on 2026-11-14, the target look. |
 
 Remake them all: `bash Tools/Unity/eval.sh --file Tools/Unity/eval/enemy_anim_sheets.cs` repeated until it prints
 `done` (one enemy per call; the Editor stops a call after 5 s), then `python Tools/Unity/eval/enemy_anim_overview.py`.

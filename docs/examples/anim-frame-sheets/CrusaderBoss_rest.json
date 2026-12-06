@@ -1,6 +1,6 @@
 {
- "model": "C:/Users/Ayden's mini/Desktop/GameDev/PlunderSpell/.claude/worktrees/anim-frame-sheets-c8c953/Assets/Models/ArtBible/Enemies/High/CrusaderBoss/CrusaderBoss.fbx",
- "clips": "C:/Users/Ayden's mini/Desktop/GameDev/PlunderSpell/.claude/worktrees/anim-frame-sheets-c8c953/Assets/Models/ArtBible/Animations/Crusader_Signature.fbx",
+ "model": "<PlunderSpell>/Assets/Models/ArtBible/Enemies/High/CrusaderBoss/CrusaderBoss.fbx",
+ "clips": "<PlunderSpell>/Assets/Models/ArtBible/Animations/Crusader_Signature.fbx",
  "max_deg": 5.0,
  "bones": [
   {

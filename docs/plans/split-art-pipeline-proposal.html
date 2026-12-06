@@ -36,6 +36,7 @@ input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--ac
   <span class="tag">Proposal</span>
   <h1>Split the art pipeline into single-purpose skills</h1>
 </header>
+<p class="lead" style="border-left:4px solid var(--accent);padding-left:12px"><b>Status (recorded 2026-12-06): approved and built.</b> aj chose A (keep the front door), B (the <code>--reviewer</code> flag) and C (a generalised importer pattern, not the PlunderSpell importers recommended below). The skills exist and the flag is in <code>review.py</code>. This page is the record of the proposal; the decisions are in <code>docs/6-decisions/Decisions.md</code> and the history in <code>docs/5-today/Today.md</code>.</p>
 <p class="lead" data-basic="summary">Split the remaining art-pipeline skill into four stage skills and a reviewer skill, and keep art-pipeline as a short front door. Three choices below need your answer.</p>
 
 <section data-basic="exists">
@@ -117,11 +118,11 @@ input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--ac
 <section>
   <h2>Your checklist</h2>
   <ul class="check" data-basic="checklist">
-    <li><label><input type="checkbox" id="c0"><span>Approve the split into five skills shown above (four stage skills and the reviewer)</span></label></li>
-    <li><label><input type="checkbox" id="c1"><span>Choice A: keep art-pipeline as the front door, or tell me what you want instead</span></label></li>
-    <li><label><input type="checkbox" id="c2"><span>Choice B: record reviewer verdicts with the <code>--reviewer</code> flag, or tell me what you want instead</span></label></li>
-    <li><label><input type="checkbox" id="c3"><span>Choice C: look in the PlunderSpell repo first, or tell me what you want instead</span></label></li>
+    <li><label><input type="checkbox" id="c0" checked disabled><span>Approve the split into five skills shown above (four stage skills and the reviewer)</span></label></li>
+    <li><label><input type="checkbox" id="c1" checked disabled><span>Choice A: keep art-pipeline as the front door, or tell me what you want instead</span></label></li>
+    <li><label><input type="checkbox" id="c2" checked disabled><span>Choice B: record reviewer verdicts with the <code>--reviewer</code> flag, or tell me what you want instead</span></label></li>
+    <li><label><input type="checkbox" id="c3" checked disabled><span>Choice C: look in the PlunderSpell repo first, or tell me what you want instead</span></label></li>
   </ul>
 </section>
 </main>
-<div id="nextbox"><p data-basic="next"><b>Your next step:</b> reply with "approved" and your picks for A, B and C, or say what to change.</p></div>
+<div id="nextbox"><p data-basic="next"><b>Done:</b> approved and built. See <code>docs/6-decisions/Decisions.md</code> and <code>docs/5-today/Today.md</code>.</p></div>

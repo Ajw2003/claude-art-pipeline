@@ -6,7 +6,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\" start",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
@@ -33,7 +33,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -49,14 +49,14 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/run.sh\" gate",
-            "timeout": 30
+            "timeout": 90
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|AskUserQuestion",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|AskUserQuestion",
         "hooks": [
           {
             "type": "command",

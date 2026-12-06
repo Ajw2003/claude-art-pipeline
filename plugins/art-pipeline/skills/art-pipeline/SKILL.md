@@ -1,13 +1,12 @@
 ---
 name: art-pipeline
-description: Make game art by code - models, animation, VFX, SFX, music, textures, sprites and UI art - from a one-line prompt to the engine - brief and style bible, real-world reference and a spec a human approves before anything is made, concept sheets, Blender-as-a-Python-module models, review sheets, rig and keyframed clips, engine import - with a visual check after every stage that a Stop-hook gate enforces. Use when asked to design, model, rig, animate or import a character, creature, prop or set piece, when adding art to a project that has none, or when a model "passes validation" and nobody has looked at it yet. Not for hand-editing an existing asset in a DCC app, or for UI art.
+description: Make game art by code - models, animation, VFX, SFX, music, textures, sprites and UI art - from a one-line prompt to the engine - brief and style bible, real-world reference and a spec a human approves before anything is made, concept sheets, Blender-as-a-Python-module models, review sheets, rig and keyframed clips, engine import - with a visual check after every stage that a Stop-hook gate enforces. Use when asked to design, model, rig, animate or import a character, creature, prop or set piece, when adding art to a project that has none, or when a model "passes validation" and nobody has looked at it yet. Not for hand-editing an existing asset in a DCC app.
 ---
 
 # Art pipeline: prompt to engine, and look at it every time
 
 Project-agnostic: work only in the project that is open. Never fetch, clone or attach another
-repository for examples; everything this pipeline needs is in this skill's `references/` and
-`scripts/`.
+repository for examples; everything this pipeline needs is in the sibling skills and the plugin's `scripts/`.
 
 **Rule one: reference and a human-approved spec come first.** No art asset of any kind (model,
 animation, VFX, SFX, music, texture, sprite, UI art) is made or changed until a human has approved
@@ -60,8 +59,10 @@ Helpers any stage calls:
 5. Engine work you cannot run here is UNTESTED, said plainly, with the exact menu item or command
    the user runs and what they should see.
 
-Per-project settings (`model_globs`, `anim_globs`, `exclude`, `review_dir`, `doc_check`) live in
-`.art-pipeline.json` at the repo root.
+Per-project settings live in `.art-pipeline.json` at the repo root. Every key (`model_globs`,
+`anim_globs`, `exclude`, `review_dir`, `doc_check`, `production_paths`, `spec_dir`, `reference_dir`,
+`approval_dir`, `checks`, `gated_commands`, `clip_review_views`, `producer_commands`, `source_paths`) is
+in the settings table of the plugin's `README.md`. The engine step (stage 7) is Unity only.
 
 ## Delegating
 
