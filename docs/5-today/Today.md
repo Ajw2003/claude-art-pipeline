@@ -1,5 +1,9 @@
 # Today
 
+## 2026-12-06
+
+- Whole-repo review (the house-rules review command in codebase mode, Sonnet, high effort) is under way: 24 batches, one reviewer at a time, findings saved per batch in `docs/qa/review-claude-art-pipeline-2026-12-06/parts/`. Batches 1 to 13 (the `.claude`, `.claude-plugin`, `.github` and `docs` units) are done; batch 14 (first plugin batch) was running when this note was written. Nothing was fixed; the report only proposes changes. Biggest findings so far: CI never installs numpy and Pillow (`.github/workflows/verify.yml:11`), the example probe values in `docs/examples/anim-frame-sheets/raw/` are identical across clips, and this file and the handoff note are out of date against 0.11.3. Unverified: causes the reviewers inferred without reading the generator.
+
 ## 2026-11-25
 
 - 0.11.2 version fix and merge fix (PR from `AjsAgent/art-pipeline-0.11.2`): PR #17 landed the 0.11.2 code and changelog but left `plugin.json` at 0.11.1, so the marketplace never offered it; it now says 0.11.2. Also, a merge or fast-forward pull after the session started listed every art file on the other branch (PlunderSpell: 6112 files, 919 art, against the 8 files, no art that the session committed); `changed_files` now counts only commits on the session's own line made after the ledger's new `began` time. `verify.py` 126 checks pass (4 new). Not done: the Stop message still prints every listed file with no cap, which made it 128 KB in that session.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Started a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (one file per batch under `parts/`, plus `report.md`); batches 1 to 13 of 24 are written, the plugin and root files are still being reviewed. No code or plugin behaviour changed.
+
 ## 0.11.3 - 2026-12-01
 
 The Stop gate no longer blames a session for files it did not write.
