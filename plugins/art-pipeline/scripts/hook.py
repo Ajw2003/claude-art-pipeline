@@ -33,7 +33,13 @@ import artlib  # noqa: E402
 import sheet  # noqa: E402
 
 
+NOTE = os.environ.get("ART_PIPELINE_NOTE", "")   # run.sh sets it when it had to replace ART_PIPELINE_PYTHON
+
+
 def emit(obj):
+    global NOTE
+    if NOTE and "systemMessage" not in obj:
+        obj["systemMessage"], NOTE = NOTE, ""
     sys.stdout.write(json.dumps(obj, separators=(",", ":")))
 
 
@@ -160,9 +166,11 @@ def event_gate():
         emit({"systemMessage": " | ".join(notes)})
         return 0
     lines = ["art-pipeline: these files changed this session and are not approved or not reviewed:"]
-    for m, pr in unmet:
+    for m, pr in unmet[:8]:   # a long list once made a 128 KB block message
         lines.append("- %s" % m)
         lines += ["    * " + x for x in pr]
+    if len(unmet) > 8:
+        lines.append("... and %d more (python review.py status lists all)" % (len(unmet) - 8))
     if bad:
         lines.append("Unreadable review records: " + "; ".join(bad))
     if any(artlib.is_model(m, cfg) for m, _ in unmet):
@@ -252,7 +260,7 @@ def event_pre():
         return 0
     p = payload()
     tool, ti = p.get("tool_name", ""), p.get("tool_input") or {}
-    if tool == "Bash":
+    if tool in ("Bash", "PowerShell"):   # PowerShell takes the same command field
         cmd = ti.get("command") or ""
         if re.search(r"approve\.py[\"']?\s+grant", cmd):
             return deny("approve.py grant is the human's terminal command; ask with AskUserQuestion instead.")
@@ -540,8 +548,14 @@ def main(argv):
     h = EVENTS.get(event)
     if h is None:
         return 0
+    global NOTE
+    if event != "start":
+        NOTE = ""   # said once, at session start
     try:
-        return h()
+        rc = h()
+        if NOTE and event == "start":   # the handler stayed silent: still say which interpreter was used
+            emit({"systemMessage": NOTE})
+        return rc
     except BaseException as exc:
         detail = "%s: %s" % (type(exc).__name__, exc)
         if event == "pre":

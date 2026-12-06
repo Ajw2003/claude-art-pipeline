@@ -29,3 +29,5 @@ None opened.
 - status no-ledger and UTF-8 output fixed (review 9, 14). (verify.py: 141 checks)
 
 - Empty repo start tracks first commits (review 10). (verify.py: 142 checks)
+
+- Batch 14 plugin fixes: timeouts, PowerShell, run.sh messages, Stop cap, reviewer prompt. (verify.py: 145 checks)

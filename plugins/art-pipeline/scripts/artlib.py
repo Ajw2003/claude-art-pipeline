@@ -18,7 +18,7 @@ AUDIO_EXT = (".wav", ".ogg", ".mp3", ".flac")
 VIDEO_EXT = (".mp4", ".webm")
 MAX_BLOCKS = 3
 DOC_PATHS = ["docs/**", "**/*.json"]
-DOC_TIMEOUT = 60
+DOC_TIMEOUT = 20   # shorter than the Stop hook timeout in hooks.json, so a slow check reports "not checked" itself
 GIT_TIMEOUT = 20   # a hung git must not outlast the hook that called it
 # Anything that makes art: meshes, clips, audio, textures, sprites, VFX, shaders, materials, UI art.
 # Basename globs match the file name, globs with a slash the whole path.

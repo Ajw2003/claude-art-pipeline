@@ -942,6 +942,14 @@ try:
     d = mkrepo()
     rc, out, _ = run([SH, RUN, "start"], json.dumps({"session_id": "s1", "cwd": d}))
     report(rc == 0 and "art-pipeline:" in out, "run.sh start with a real interpreter reaches hook.py")
+    rc, out, _ = run([SH, RUN, "pre"], "", env=env_np)
+    report(rc == 0 and "NOT checked" in out, "run.sh pre: no interpreter -> says art writes are not checked")
+    rc, out, _ = run([SH, RUN, "start"], json.dumps({"session_id": "s1", "cwd": d}), env={"ART_PIPELINE_PYTHON": "/nonexistent/py thon"})
+    report(rc == 0 and "not a working interpreter" in out, "run.sh start: an unusable ART_PIPELINE_PYTHON is named, then another interpreter is used")
+    dn = mkrepo()
+    rc, out, _ = run([sys.executable, HOOK, "pre"], json.dumps({"session_id": "s1", "cwd": dn, "tool_name": "PowerShell",
+                     "tool_input": {"command": "Set-Content .art-pipeline.json '{}'"}}))
+    report("deny" in out, "pre: the PowerShell tool is guarded like Bash")
 
     # the frame-sheet comparison: one camera for both renderers, and compare scores what it lays side by side
     sdir = os.path.join(HERE, "..", "skills", "frame-sheet-compare", "scripts")

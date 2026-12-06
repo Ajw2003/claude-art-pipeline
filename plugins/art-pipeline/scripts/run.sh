@@ -7,7 +7,8 @@
 # why this probes instead of trusting `command -v`, and why word-splitting is avoided). Only
 # the env var names and the per-event fallback messages differ.
 #
-# Resolution order: $ART_PIPELINE_PYTHON (if set, probed too), python3, python, py -3.
+# Resolution order: $ART_PIPELINE_PYTHON (if set, probed as one path first, then split into words), python3,
+# python, py -3. A set but unusable $ART_PIPELINE_PYTHON is reported at session start.
 
 set -u
 
@@ -22,11 +23,19 @@ probe() {
 }
 
 PY=''
+NOTE=''
 if [ -n "${ART_PIPELINE_PYTHON:-}" ]; then
-  # shellcheck disable=SC2086
-  set -- $ART_PIPELINE_PYTHON
+  set -- "$ART_PIPELINE_PYTHON"   # a path with a space is one word
   if probe "$@"; then
     PY=set
+  else
+    # shellcheck disable=SC2086
+    set -- $ART_PIPELINE_PYTHON   # a command with arguments, such as py -3
+    if probe "$@"; then
+      PY=set
+    else
+      NOTE="art-pipeline plugin: ART_PIPELINE_PYTHON is set but is not a working interpreter, so another one was used."
+    fi
   fi
 fi
 
@@ -55,9 +64,12 @@ if [ -z "$PY" ]; then
     gate)
       printf '{"systemMessage":"art-pipeline plugin: no working Python interpreter found on PATH. The review gate did NOT run - any changed models are UNREVIEWED."}'
       ;;
+    pre)
+      printf '{"systemMessage":"art-pipeline plugin: no working Python interpreter found on PATH, so art writes and builds are NOT checked."}'
+      ;;
     *)
-      # seen: emits nothing and exits 0 - acceptable only because start already announced the
-      # missing interpreter; the gate then announces again at Stop.
+      # seen, after, answered: nothing to say - start already announced the missing interpreter and the
+      # gate announces again at Stop.
       ;;
   esac
   exit 0
@@ -67,4 +79,4 @@ if [ "${ART_PIPELINE_DEBUG:-}" = 1 ]; then
   echo "art-pipeline run.sh: HERE=$HERE interpreter=$* event=$EVENT" >&2
 fi
 
-exec "$@" "$HERE/hook.py" "$EVENT"
+ART_PIPELINE_NOTE="$NOTE" exec "$@" "$HERE/hook.py" "$EVENT"
