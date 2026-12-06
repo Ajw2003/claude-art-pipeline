@@ -23,3 +23,5 @@ Follow the batch 15 commit plan in the report: the git-failure announcement and 
 None opened.
 
 - Git failures are announced, with a 20 s timeout (review 6). (verify.py: 136 checks)
+
+- Top-level art folders gated, config validated, exclude entries are folders (review 7, 13, 21). (verify.py: 139 checks)

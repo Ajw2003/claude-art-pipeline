@@ -164,6 +164,24 @@ try:
     report(kept and json.load(open(led))["granted"] == [],
            "start with source compact keeps the ledger (grant survives); source clear resets it")
 
+    # 3c config and glob edge cases (review findings 7, 13, 21)
+    A = hm.artlib
+    c0 = A.load_config(tempfile.gettempdir() + "/art-pipeline-no-config")   # defaults: no .art-pipeline.json there
+    report(all(A.is_production(f, c0) for f in ("textures/a.png", "sprites/x.png", "art/a.png", "Assets/textures/a.png")),
+           "a top-level art folder (textures/, sprites/, art/) is gated like a nested one")
+    c1 = dict(c0, exclude=["build"])
+    report(A.excluded("build/x.fbx", c1) and not A.excluded("buildings/x.fbx", c1) and not A.excluded("Template.fbx", dict(c0, exclude=["Temp"])),
+           "an exclude entry names a folder, not any path that contains the text")
+    cfgd = tempfile.mkdtemp(prefix="art-pipeline-cfg-"); TMP.append(cfgd)
+    bad_cfg = 0
+    for body in ('{"model_globs": "*.fbx"}', '{"model_glob": ["*.fbx"]}', '[1]'):
+        open(os.path.join(cfgd, ".art-pipeline.json"), "w").write(body)
+        try:
+            A.load_config(cfgd)
+        except ValueError:
+            bad_cfg += 1
+    report(bad_cfg == 3, "a config with a string where a list belongs, an unknown key, or a non-object is refused loudly")
+
     # 4 seen
     see(d, os.path.join(d, "a", "..", "x.png"))
     see(d, os.path.join(d, "Foo.cs"))

@@ -87,21 +87,31 @@ def load_config(root):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8-sig") as fh:
             user = json.load(fh)  # a bad config raises; callers announce it
-        for k in cfg:
-            if k in user:
-                cfg[k] = user[k]
+        if not isinstance(user, dict):
+            raise ValueError("config: .art-pipeline.json must hold one JSON object")
+        for k in user:
+            if k not in cfg:
+                raise ValueError("config: unknown key %r in .art-pipeline.json (known: %s)" % (k, ", ".join(sorted(cfg))))
+            want = type(cfg[k])   # str keys stay strings, list keys lists: "*.fbx" for a list was read one letter at a time
+            if not isinstance(user[k], want) or (want is list and k != "checks" and not all(isinstance(x, str) for x in user[k])):
+                raise ValueError("config: key %r in .art-pipeline.json must be %s" % (k, "a list of strings" if want is list else "text"))
+            cfg[k] = user[k]
     return cfg
 
 
 def excluded(rel, cfg):
     low = rel.lower()
-    return any(low.startswith(ex.lower()) or ("/" + ex.lower()) in ("/" + low) for ex in cfg["exclude"])
+    # an entry with no "/" and no "." names a folder: "build" must not exclude buildings/x.fbx or Template.fbx
+    exs = [e.lower() + ("/" if "/" not in e and "." not in e else "") for e in cfg["exclude"]]
+    return any(low.startswith(ex) or ("/" + ex) in ("/" + low) for ex in exs)
 
 
 def matches(rel, globs):
     low = rel.lower()
     base = low.rsplit("/", 1)[-1]
-    return any(fnmatch.fnmatch(base if "/" not in g else low, g.lower()) for g in globs)
+    # a glob with a slash such as */textures/* must also match a top-level textures/a.png
+    return any(fnmatch.fnmatch(base, g.lower()) if "/" not in g
+               else fnmatch.fnmatch(low, g.lower()) or fnmatch.fnmatch("/" + low, g.lower()) for g in globs)
 
 
 def is_model(rel, cfg):
