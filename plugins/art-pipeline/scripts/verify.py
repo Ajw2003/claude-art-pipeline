@@ -1019,6 +1019,13 @@ try:
         rc_blank, out_blank, _ = run([sys.executable, pages, "compare", d, "e1", "e2"])
         report(rc_blank == 1 and "empty silhouette in both" in out_blank,
                "frame sheets: two blank sheets FAIL the comparison instead of scoring a perfect match")
+        vdir = os.path.join(d, "views"); os.makedirs(vdir)
+        mdir = os.path.join(HERE, "..", "skills", "model-build", "scripts")
+        for n, size in (("three_quarter", 32), ("front", 32), ("side", 16), ("wireframe", 32)):
+            Image.fromarray(np.full((size, size, 3), 90, np.uint8)).save(os.path.join(vdir, n + ".png"))
+        rc_rs, out_rs, err_rs = run([sys.executable, os.path.join(mdir, "review_sheet.py"), "--views", vdir, "--out", os.path.join(d, "s.png")])
+        report(rc_rs != 0 and "side.png is 16x16" in (out_rs + err_rs) and "Traceback" not in err_rs,
+               "review_sheet.py: views of different sizes are refused, naming the odd one")
         with open(os.path.join(d, "raw", "nopic.json"), "w", encoding="utf-8") as fh:
             json.dump(dict(meta, name="nopic"), fh)
         for nm in os.listdir(os.path.join(d, "raw")):   # label also reads each sheet's engine

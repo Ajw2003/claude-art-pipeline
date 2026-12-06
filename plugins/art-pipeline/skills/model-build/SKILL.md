@@ -41,8 +41,8 @@ shrunk to pass.
 3. **Render and compose the review sheet** for every model you touch:
 
    ```bash
-   python3.11 scripts/render_views.py <model.fbx|.glb|.blend> --out <dir>
-   python3 scripts/review_sheet.py --concept <concept.png> --views <dir> --title "<Name>" --out <sheet.png>
+   "<BPY_PYTHON>" "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/render_views.py" <model.fbx|.glb|.blend> --out <dir>
+   "<BPY_PYTHON>" "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/review_sheet.py" --concept <concept.png> --views <dir> --title "<Name>" --out <sheet.png>
    ```
 
    Projects with their own renderer use it instead; the gate only

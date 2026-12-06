@@ -3,11 +3,11 @@
 ## Blender as a Python module
 
 No Blender install and no `blender` binary: `pip install bpy` gives Blender as an importable
-module, and scripts run as `python3.11 script.py`, never `blender --background --python`.
+module, and scripts run as `"$BPY_PYTHON" script.py` (the value `setup_bpy.sh` prints; on Windows use Git Bash or `py -3.11`), never `blender --background --python`.
 
 - **Match the wheel to the interpreter.** `bpy` 5.0.x ships for CPython 3.11 only; 5.1 and later
   for 3.13. Plain `python3` is often neither. `../scripts/setup_bpy.sh` finds one that works,
-  installs `bpy` and Pillow into it, and prints the command prefix to use.
+  installs `bpy` (pinned to a tested range, as of 2026-12) and Pillow into a private virtual environment, and prints the interpreter to use as `BPY_PYTHON=`.
 - **Cycles on CPU only** in a container without a GPU. EEVEE and Workbench do not raise without a
   GPU or `libEGL.so.1`: they abort the interpreter. Freestyle crashes headless too (its auto-created
   line set has no line style); draw wireframes with a Wireframe shader node instead.

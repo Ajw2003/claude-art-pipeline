@@ -491,9 +491,13 @@ def rest_pose_problems(root, rec):
         mis = rest.get("mismatch") or []
     except Exception as exc:
         return ["rest-pose comparison %s is unreadable (%s)" % (rp, exc)]
-    if rest.get("clips") not in (None, rest.get("model")) and not rest.get("bones"):
-        return ["the rest-pose comparison %s compared 0 bones (the clip file has no armature or other bone names), so it "
-                "proves nothing: fix the clip file and run blender_frame_sheets.py again" % rp]
+    if "bones" in rest and not rest["bones"]:   # blender_frame_sheets.py always writes the list; hand-made files may lack it
+        return ["the rest-pose comparison %s compared 0 bones (no clip file given, no armature in it, or other bone names), "
+                "so it proves nothing: pass --clips with the clip file and run blender_frame_sheets.py again" % rp]
+    unmatched = (rest.get("only_in_model") or []) + (rest.get("only_in_clips") or [])
+    if unmatched and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
+        return ["%d bones exist in only one of the model and the clip file (%s): the comparison skipped them; fix the names or "
+                "say in --rest-ok why that does no harm" % (len(unmatched), ", ".join(unmatched[:6]))]
     if mis and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
         worst = sorted(mis, key=lambda m: -m.get("deg", 0))[:6]
         return ["the clip file was exported on another rest pose than the model (%s): re-export the clips on the "

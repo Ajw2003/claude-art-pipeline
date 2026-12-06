@@ -39,3 +39,5 @@ None opened.
 - Review sheet CR staleness, unsupported references, angle_sheets zero-clip and ffmpeg checks. (verify.py: 149 checks)
 
 - Frame-sheet gates stop passing on nothing; Unity and Blender script hardening (C# and Blender parts untested). (verify.py: 154 checks)
+
+- Model-build scripts stop mixing old and new views; rest-pose gate refuses 0 compared bones. (verify.py: 155 checks)
