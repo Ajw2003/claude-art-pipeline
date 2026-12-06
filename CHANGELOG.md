@@ -8,6 +8,7 @@
 - Fixed (review finding, third priority): the agent can no longer switch the approval gate off by writing the house-rules switch file; `hook.py` now refuses Write, Edit and Bash commands that touch it. The typed switch is still read from the repo folder (only aj's typed message writes it). New check (132 checks).
 - Fixed (review finding, fourth priority): a Bash command starting with `git` no longer skips the whole guard. `hook.py` now judges each part of a compound command, so `git status && echo {} > .art-pipeline.json` is refused while `cd <repo> && git add <approval>` is allowed. Two new assertions in the existing `verify.py` check (132 checks).
 - Fixed (review finding, fifth priority): a working directory that is a symlink to the repo no longer skips the file-tool protections. `hook.py` now resolves the written path and the repo root with `os.path.realpath` before comparing. New check (133 checks).
+- Fixed (review finding, sixth priority): approvals and specs no longer read as forged or changed on a checkout that rewrites line endings to CRLF (Windows `core.autocrlf`). `artlib.py` now compares hashes with CRLF read as LF (`sha_text`, `same_text`) in `human_granted` and the spec check. New check (134 checks). Not done: shipping a `.gitattributes` for the approval folders.
 
 ## 0.11.3 - 2026-12-01
 

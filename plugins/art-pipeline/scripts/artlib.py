@@ -191,6 +191,17 @@ def sha(path):
     return h.hexdigest()
 
 
+def sha_text(path):
+    """sha of a text file with CRLF read as LF: a checkout with core.autocrlf rewrites line endings, and
+    that must not make a committed approval or spec read as changed."""
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def same_text(path, want):
+    return sha(path) == want or sha_text(path) == want
+
+
 def read_json(fh):
     """json.load that accepts stray characters after the closing brace. Two sessions writing the same ledger at once
     left `{...}garbage`, which json.load refuses; the first complete document is the data, so read that."""
@@ -789,8 +800,9 @@ def _committed_at(root, start, rel):
     if not start:
         return None
     try:
-        return hashlib.sha256(subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout).hexdigest()
+        out = subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+        return hashlib.sha256(out.replace(b"\r\n", b"\n")).hexdigest()
     except subprocess.CalledProcessError:
         return None
 
@@ -798,15 +810,15 @@ def _committed_at(root, start, rel):
 def human_granted(root, led, rel):
     """True when the approval file at rel was written by a human grant: recorded this session, or
     committed unchanged before the session started."""
-    h = sha(os.path.join(root, rel))
-    if h in led["granted"] or _committed_at(root, led["start"], rel) == h:
+    h, ht = sha(os.path.join(root, rel)), sha_text(os.path.join(root, rel))
+    if h in led["granted"] or ht in led["granted"] or _committed_at(root, led["start"], rel) in (h, ht):
         return True
     info = repo_info(root)   # a grant another session of this repo recorded is just as human
     d = os.path.join(info[1], "art-pipeline") if info else ""
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         try:
             with open(os.path.join(d, f), "r", encoding="utf-8") as fh:
-                if h in (json.load(fh).get("granted") or []):
+                if {h, ht} & set(json.load(fh).get("granted") or []):
                     return True
         except (OSError, ValueError, AttributeError):
             continue   # not a ledger (quarantine folder, stray file): it grants nothing
@@ -833,7 +845,7 @@ def load_approvals(root, cfg, led):
             with open(os.path.join(d, f), "r", encoding="utf-8") as fh:
                 rec = json.load(fh)
             sp = os.path.join(root, rec["spec"])
-            if not os.path.isfile(sp) or sha(sp) != rec["spec_sha"]:
+            if not os.path.isfile(sp) or not same_text(sp, rec["spec_sha"]):
                 probs.append("spec %s changed after it was approved - ask the human again" % rec["spec"])
             for rf, rh in rec["references"].items():
                 rp = os.path.join(root, rf)

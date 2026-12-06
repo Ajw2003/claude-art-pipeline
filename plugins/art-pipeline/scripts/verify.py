@@ -638,6 +638,12 @@ try:
            "pre: a command run from outside the repo (cd into it, or an absolute path) is judged by that repo's rules")
     report(pre_from(elsewhere, "Write", {"file_path": os.path.join(d, "Assets/Other/x.anim")}) == "deny",
            "pre: a Write to an art file in another repo than the working directory is gated by that repo")
+    rec_h = hm.artlib.write_approval(d, hm.artlib.load_config(d), {"id": "crlf", "items": []})
+    ap = os.path.join(d, hm.artlib.load_config(d)["approval_dir"], "crlf.json")
+    raw = open(ap, "rb").read(); open(ap, "wb").write(raw.replace(b"\n", b"\r\n"))
+    report(hm.artlib.human_granted(d, {"granted": [rec_h], "start": ""}, os.path.relpath(ap, d).replace(os.sep, "/")),
+           "a granted approval still reads as human after a checkout rewrites its line endings to CRLF")
+    os.remove(ap)
     if os.name != "nt":
         link = os.path.join(elsewhere, "repo-link"); os.symlink(d, link)
         report(pre_from(link, "Write", {"file_path": ".art-pipeline.json"}) == "deny",
