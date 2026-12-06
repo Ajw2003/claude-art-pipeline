@@ -3,7 +3,7 @@
 
     python plugins/art-pipeline/scripts/verify.py
 
-Numbered PASS/FAIL lines, exit 0 on all-pass / 1 on any failure. Stdlib only. Builds throwaway
+Numbered PASS/FAIL lines, exit 0 on all-pass / 1 on any failure. Stdlib only, except the compare checks, which need numpy and Pillow. Builds throwaway
 git repos with subprocess git.
 """
 
@@ -18,25 +18,30 @@ import sys
 import tempfile
 import time
 
+tempfile.tempdir = os.path.realpath(tempfile.gettempdir())   # Windows temp is a short 8.3 path; the hook records the resolved one
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "hook.py")
-RUN = os.path.join(HERE, "run.sh")
+RUN = os.path.join(HERE, "run.sh").replace("\\", "/")   # sh finds its own folder from a / in $0, so Windows paths need forward slashes
 REVIEW = os.path.join(HERE, "review.py")
 APPROVE = os.path.join(HERE, "approve.py")
 HOOKS_JSON = os.path.join(HERE, "..", "hooks", "hooks.json")
 SH = shutil.which("sh") or "sh"
+# On Windows a bare "bash" can be the WSL stub; Git's bash sits beside its sh.
+BASH = (os.path.join(os.path.dirname(SH), "bash.exe") if os.name == "nt" else shutil.which("bash")) or shutil.which("bash")
 STEP = FAILURES = 0
 LAST = "(none yet)"
 TMP = []
 SEEN_TXT = "front and side views match the concept: horns, tail and the red cloak all present"
 
 
-def report(ok, title):
+def report(ok, title, detail=""):
     global STEP, FAILURES, LAST
     STEP += 1
     LAST = title
     FAILURES += 0 if ok else 1
     print(f"{STEP:2d}. {'PASS' if ok else 'FAIL'}  {title}")
+    if detail and not ok:
+        print("      " + str(detail)[:600].replace("\n", "\n      "))
 
 
 def git_env(**extra):
@@ -160,7 +165,9 @@ spec = importlib.util.spec_from_file_location("art_pipeline_hook", HOOK)
 hm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hm)
 
-try:
+def _checks():
+    """Never called. run_sections() runs this body one top-level comment block at a time, so a crash in one
+    section is reported as a failed check and the sections after it still run."""
     # 1 hooks.json <-> EVENTS
     reg = set()
     for entries in json.load(open(HOOKS_JSON))["hooks"].values():
@@ -190,7 +197,7 @@ try:
     rc, out, _ = run(["sh", os.path.join(HERE, "overnight.sh")], env={"ART_PIPELINE_I_UNDERSTAND": ""})
     report(rc == 2 and "--dangerously-skip-permissions" in out + _, "overnight.sh refuses to start without --yes and says why")
     rc, out, _ = hook("start", d, env=dict(os.environ, PATH=os.devnull))
-    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet")
+    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet", (rc, out, _))
 
     # 3b a compact or resume start keeps the ledger; startup and clear begin fresh
     led_j = json.load(open(led)); led_j["granted"] = ["deadbeef"]; json.dump(led_j, open(led, "w"))
@@ -427,7 +434,7 @@ try:
             it["match"] = match
         return it
 
-    def spec(d, sid="powder", items=None, **over):
+    def make_spec(d, sid="powder", items=None, **over):
         sp = {"id": sid, "title": "Powder Age soldiers", "iterations": 2,
               "items": items if items is not None else [item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"])]}
         sp.update(over)
@@ -464,7 +471,7 @@ try:
     bad = item("Musketeer", ["x/*"])
     bad["parts"]["animation"]["key_poses"] = []
     bad["parts"]["model"]["references"] = []
-    spec(d, items=[bad])
+    make_spec(d, items=[bad])
     rc2, _, err2 = check(d)
     report(rc == 1 and "no spec" in err and rc2 == 1 and "Musketeer model: needs real-world references" in err2
            and "Musketeer animation: needs \"key_poses\"" in err2,
@@ -472,12 +479,12 @@ try:
     bad = item("Musketeer", ["x/*"], sound=True)
     bad["parts"]["sfx"]["references"][0]["file"] = "%s/musketeer-plate.png" % REF
     bad["parts"]["model"]["check"] = ["a check that runs on far too long " * 5]
-    spec(d, items=[bad])
+    make_spec(d, items=[bad])
     _, _, err = check(d)
     report("Musketeer sfx: needs at least one audio reference" in err and "10-100 chars" in err,
            "check: a sound needs an audio reference, and every text has a length limit")
 
-    spec(d, items=[item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"], sound=True),
+    make_spec(d, items=[item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"], sound=True),
                    item("Pikeman", ["Assets/Anim/pike*"], ["pikeman"])])
     rc, out, _ = check(d)
     sheet_file = os.path.join(d, "docs/art/specs/powder.sheet.html")
@@ -588,7 +595,7 @@ try:
     report(rc == 1 and "real terminal" in err, "approve.py grant refuses without a real terminal")
     if os.name != "nt":
         import pty
-        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)   # item() writes into the outer d
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d)   # item() writes into the outer d
         write(d, ".git/art-pipeline/broken.json", "{not json")
         pid, fd = pty.fork()
         if pid == 0:
@@ -610,7 +617,7 @@ try:
         d = d_keep
         # a CR in the spec text must not make the sheet permanently stale; a reference the human cannot see is refused
         d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d)
-        sp = spec(d)
+        sp = make_spec(d)
         sp["items"][0]["parts"]["model"]["references"][0]["source"] = "line one\r\nline two, a long citation"
         write(d, "docs/art/specs/powder.json", json.dumps(sp))
         check(d)
@@ -631,7 +638,7 @@ try:
     report(dec == "deny" and "changed after it was approved" in why and "Assets/Anim/musk0.anim" in o.get("reason", ""),
            "editing a spec after approval voids it: writes refused, the gate blocks")
 
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d)
     dec, why, o = bash(d, "python3 -c \"import os;p='docs/art/appr'+'ovals';os.makedirs(p);open(p+'/powder.json','w').write('{}')\"")
     report(o.get("decision") == "block" and "no human grant wrote it" in o.get("reason", "")
            and not os.path.exists(os.path.join(d, "docs/art/approvals/powder.json")),
@@ -653,7 +660,7 @@ try:
     report(os.path.exists(os.path.join(d, "Assets/Audio/wip.wav")) and o == {},
            "after: art already changed when the session started is the person's, and is never undone")
 
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d); ask(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d); ask(d)
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "approved")
     hook("start", d, session="s2"); look(d, session="s2")
     dec, _ = pre(d, "Write", {"file_path": os.path.join(d, "Assets/Anim/musk.anim")}, session="s2")
@@ -667,7 +674,7 @@ try:
            "pre on an internal error: fails closed for art, open and loud for everything else")
 
     # the plugin can be installed twice (user and project scope), so each hook may run twice per call
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d); ask(d); look(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d); ask(d); look(d)
     twice = []
     for n in (1, 2):
         cmd = {"command": "blender -b -P build.py -- musketeer"}
@@ -690,7 +697,7 @@ try:
         "gated_commands": [r"render\.py\s+movie"]}))
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "cfg")
     hook("start", d)
-    spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
+    make_spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
     check(d); ask(d); look(d)
     dec, why, o = bash(d, "mkdir -p Tools/anim && echo 'pose = 1' > Tools/anim/clip.py")
     report(dec is None and o == {} and used_builds(d) == 0 and os.path.exists(os.path.join(d, "Tools/anim/clip.py")),
@@ -791,7 +798,7 @@ try:
         "gated_commands": [r"render\.py\s+movie"], "clip_review_views": ["top"]}))
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "cfg")
     hook("start", d)
-    spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
+    make_spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
     check(d); ask(d); look(d)
     write(d, "Tools/anim/clip.py", "pose = 1")
     checked("python clip_check.py musketeer reload", "PASS  musketeer reload\n")
@@ -827,7 +834,7 @@ try:
         rc, out, _ = hook("gate", d, session=session)
         return json.loads(out) if out.strip() else {}
     d = mkrepo(art=False, prod=True); hook("start", d, session="s8")
-    spec(d); check(d); ask(d, session="s8"); look(d, session="s8")
+    make_spec(d); check(d); ask(d, session="s8"); look(d, session="s8")
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "approved")
     bash(d, "blender -b -P build.py -- musketeer", session="s8")
     bfile = os.path.join(d, "docs/art/approvals/powder.builds")
@@ -879,7 +886,7 @@ try:
            "two sessions: a command in one session does not undo the other session's art")
     # an approval one session's human grant wrote is not "forged" in the other session
     d = mkrepo(art=False, prod=True); hook("start", d, session="a1"); hook("start", d, session="b1")
-    spec(d); check(d); ask(d, session="a1")
+    make_spec(d); check(d); ask(d, session="a1")
     rep = after(d, session="b1")
     report(os.path.isfile(os.path.join(d, "docs/art/approvals/powder.json")) and "no human grant" not in json.dumps(rep),
            "two sessions: another session's human-granted approval is not undone or called forged")
@@ -1110,12 +1117,13 @@ try:
         report(rc_lab == 0 and "skipped nopic: no picture" in out_lab, "frame sheets: label skips a sheet with no picture and says so")
 
     dr = tempfile.mkdtemp(prefix="art-pipeline-ush-"); TMP.append(dr)
-    if shutil.which("bash"):
-        ush = os.path.join(sdir, "unity_frame_sheets.sh")
-        rc, out, err = run(["bash", ush, "--project", os.path.join(dr, "no-such-project"), "--out", os.path.join(dr, "o"), "Assets/X.prefab"])
-        rc2, out2, err2 = run(["bash", ush, "--gap", "A"])
+    if BASH:
+        ush = os.path.join(sdir, "unity_frame_sheets.sh").replace("\\", "/")
+        rc, out, err = run([BASH, ush, "--project", os.path.join(dr, "no-such-project"), "--out", os.path.join(dr, "o"), "Assets/X.prefab"])
+        rc2, out2, err2 = run([BASH, ush, "--gap", "A"])
         report(rc == 2 and "not a Unity project" in err and rc2 == 2 and "--gap needs two bone names" in err2,
-               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created")
+               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created",
+               (rc, err, rc2, err2))
         report(not os.path.exists(os.path.join(dr, "o")), "unity_frame_sheets.sh: a refused run leaves no output folder behind")
 
     # a rest-pose comparison that compared no bones proves nothing (review batch 18)
@@ -1124,6 +1132,10 @@ try:
     report(any("compared 0 bones" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "r.json"}))
            and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
            "a rest-pose comparison of zero bones is a problem; one that compared bones is not")
+    write(dr, "c.fbx", "clip", mtime=time.time() + 100)
+    report(any("older than c.fbx" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}, "c.fbx"))
+           and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
+           "a rest-pose comparison older than the clip file it covers is refused")
     write(dr, "loose.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "max_deg": 180, "bones": [{"bone": "Hips", "deg": 90}], "mismatch": []}))
     report(any("max-deg" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "loose.json"}))
            and hm.artlib.anim_asset("animations/walk.fbx", hm.artlib.load_config(dr)),
@@ -1208,7 +1220,7 @@ try:
     write(other, "docs/art/sheets/o.png", "png")
     hook("seen", home, {"tool_input": {"file_path": os.path.join(other, "docs/art/sheets/o.png")}}, session="two")
     led_o = json.load(open(os.path.join(other, ".git/art-pipeline/two.json")))
-    report(any(x["path"].endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
+    report(any(x["path"].replace("\\", "/").endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
            "seen: a sheet opened in another registered repo is recorded in that repo's ledger")
     write(other, "art/mine.fbx", "made after the baseline")
     rc4, out4, _ = hook("gate", home, session="two")
@@ -1294,12 +1306,30 @@ try:
     rc, out, _ = hook("gate", d, session="oldled")
     report("art/own.fbx" in out and "art/merged.fbx" not in out,
            "gate: a ledger from before `began` existed still leaves merged-in art out and lists the session's own commit")
-except BaseException:
-    print("\nverify.py stopped after check %d (%s); the checks after it did not run." % (STEP, LAST), file=sys.stderr)
-    raise
-finally:
-    for t in TMP:
-        shutil.rmtree(t, ignore_errors=True)
+
+def run_sections():
+    import inspect
+    import textwrap
+    import traceback
+    lines = textwrap.dedent("".join(inspect.getsource(_checks).splitlines(True)[3:])).splitlines()
+    first = inspect.getsourcelines(_checks)[1] + 3          # source line of the body's first line, for tracebacks
+    starts = [0] + [i for i, ln in enumerate(lines) if i and ln.startswith("# ")]
+    ns = globals()
+    try:
+        for a, b in zip(starts, starts[1:] + [len(lines)]):
+            code = "\n" * (first + a - 1) + "\n".join(lines[a:b]) + "\n"
+            try:
+                exec(compile(code, __file__, "exec"), ns)
+            except Exception:
+                report(False, "the section at line %d stopped with an error (checks in it after the error did not run): %s"
+                       % (first + a, traceback.format_exc().strip().splitlines()[-1]))
+                traceback.print_exc(file=sys.stderr)
+    finally:
+        for t in TMP:
+            shutil.rmtree(t, ignore_errors=True)
+
+
+run_sections()
 
 print("\n" + "=" * 42)
 if FAILURES:

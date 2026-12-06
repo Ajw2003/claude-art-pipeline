@@ -68,6 +68,8 @@ route from a real terminal. An approval counts only if this session's hook wrote
 committed, unchanged, before the session started (line endings are ignored, so a Windows checkout
 still counts), and only while its spec and references are unchanged. Each item allows `iterations`
 builds (default 5); then the hook refuses builds and edits for it until the human approves again.
+Optional tidiness for a project that installs this plugin: add the line `docs/art/approvals/*.json text eol=lf`
+to its `.gitattributes`, so approval files keep the same line endings on every machine.
 The builds spent under each grant are also written beside its approval,
 `<approval_dir>/<id>.builds` (by the hooks only), and the Stop gate asks for that file to be
 committed, so a new session or a fresh clone goes on from the same count.

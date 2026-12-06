@@ -51,6 +51,8 @@ def git(cwd, *args):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RuntimeError("git %s took longer than %d s" % (" ".join(args), GIT_TIMEOUT))
+    except FileNotFoundError:   # Windows words this without the program's name
+        raise RuntimeError("git is not installed or not on PATH")
     if p.returncode != 0:
         raise RuntimeError("git %s failed: %s" % (" ".join(args), p.stderr.decode("utf-8", "replace").strip()))
     return p.stdout.decode("utf-8", "replace")
@@ -522,9 +524,10 @@ def frames_hint(asset):
                 os.path.join(HERE, "review.py"), asset, MIN_SEEN))
 
 
-def rest_pose_problems(root, rec):
+def rest_pose_problems(root, rec, clip=None):
     """Problems with the record's rest-pose comparison: missing, unreadable, or bones turned past its limit and not
-    explained in rest_ok (a clip exported on another rest pose turns every prop on those bones by the difference)."""
+    explained in rest_ok (a clip exported on another rest pose turns every prop on those bones by the difference).
+    With clip (repo-relative), a comparison older than that file is stale: it was made on an earlier export."""
     rp = rec.get("rest_pose") if isinstance(rec.get("rest_pose"), str) else ""
     if not rp or not os.path.isfile(os.path.join(root, rp)):
         return ["rest-pose comparison %r does not exist (blender_frame_sheets.py writes <name>_rest.json)" % rp]
@@ -548,6 +551,8 @@ def rest_pose_problems(root, rec):
         return ["the clip file was exported on another rest pose than the model (%s): re-export the clips on the "
                 "model's own rest pose, or say in --rest-ok why the difference does no harm" % ", ".join(
                     "%s %.0f deg" % (m.get("bone"), m.get("deg", 0)) for m in worst)]
+    if clip and os.path.isfile(os.path.join(root, clip)) and os.path.getmtime(os.path.join(root, rp)) < os.path.getmtime(os.path.join(root, clip)):
+        return ["the rest-pose comparison %s is older than %s: run blender_frame_sheets.py again on the current clip file" % (rp, clip)]
     return []
 
 
@@ -578,7 +583,7 @@ def check_frames(root, rel, asset, recs, seen_paths):
                 op = opened_problem(r, k, sh, sabs, seen_paths, "%s %s" % (what, sh))
                 if op:
                     probs.append(op)
-        probs += rest_pose_problems(root, r)
+        probs += rest_pose_problems(root, r, rel if rel == asset else None)
         if not probs:
             return "ok", []
         if best is None or len(probs) < len(best):

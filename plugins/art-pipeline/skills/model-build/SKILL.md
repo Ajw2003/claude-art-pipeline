@@ -15,15 +15,17 @@ newer than the model, opened in this session, with a written verdict.
 ## Stage 4: the model
 
 A blueprint per asset, in code: a list of parts (lathe, loft, sweep, tube, prism, box...) each with
-a material family and, for rigged assets, a bone. The forge builds the mesh, bevels, unwraps, bakes
-one texture set, and exports FBX (engine axes), glTF and `.blend`. A validator checks: closed and
+a material family and, for rigged assets, a bone. This plugin ships no generator and no validator:
+the project supplies its own (anything that builds the mesh and exports FBX, glTF or `.blend`), and
+`scripts/render_views.py` only renders what it produces. A project validator should check: closed and
 manifold, consistent winding, UVs in 0-1, one material slot, identity transforms, grounded, under
 the triangle budget, the height or bbox within tolerance of the spec, and (rigged) every vertex
 weighted, at most 4 influences, weights summing to 1.
 
 Then the review sheet: the concept on the left; three-quarter, front (beside the reference human),
-side and wireframe renders on the right; a caption with triangles against budget, size against
-spec, bones.
+side and wireframe renders on the right; a caption with the triangle count, bounding box, height,
+bone count and mesh count (`scripts/review_sheet.py` prints these; comparing them to the budget and
+the spec is the reviewer's job).
 
 **Gate:** open the sheet. Silhouette and proportion against the concept; colours; key details
 present; the caption's numbers. At least one improvement pass. A real conflict between the spec's
