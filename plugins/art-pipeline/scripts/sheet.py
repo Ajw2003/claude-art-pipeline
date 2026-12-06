@@ -4,7 +4,6 @@ the hooks re-render and compare, so a hand-edited sheet counts as out of date. S
 
 import base64
 import html
-import mimetypes
 import os
 
 import artlib
@@ -52,10 +51,12 @@ code{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
 def _media(root, f, total):
     path = os.path.join(root, f)
     ext = os.path.splitext(f)[1].lower()
-    data = open(path, "rb").read()
+    if ext not in artlib.IMG_EXT + artlib.AUDIO_EXT + artlib.VIDEO_EXT:   # not embedded, so it does not count toward the size cap
+        return '<div class="src">%s (shown as a file name only)</div>' % html.escape(f)
+    with open(path, "rb") as fh:
+        data = fh.read()
     total[0] += len(data)
-    uri = "data:%s;base64,%s" % (MIME.get(ext) or mimetypes.guess_type(f)[0] or "application/octet-stream",
-                                 base64.b64encode(data).decode("ascii"))
+    uri = "data:%s;base64,%s" % (MIME.get(ext, "application/octet-stream"), base64.b64encode(data).decode("ascii"))
     if ext in artlib.IMG_EXT:
         return '<img src="%s" alt="%s">' % (uri, html.escape(os.path.basename(f)))
     if ext in artlib.AUDIO_EXT:
@@ -114,5 +115,5 @@ def is_current(root, cfg, sid, spec):
     p = artlib.sheet_path(root, cfg, sid)
     if not os.path.isfile(p):
         return False
-    with open(p, "r", encoding="utf-8") as fh:
+    with open(p, "r", encoding="utf-8", newline="") as fh:
         return fh.read() == render(root, cfg, sid, spec)

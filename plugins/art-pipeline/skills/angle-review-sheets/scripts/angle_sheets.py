@@ -19,6 +19,7 @@ import importlib.util
 import json
 import math
 import os
+import shutil
 import sys
 import subprocess
 import tempfile
@@ -42,7 +43,8 @@ CFG = {}
 
 def load_config(path):
     global ANIMS, AGENT_YAW
-    CFG.update(json.load(open(path, encoding="utf-8")))
+    with open(path, encoding="utf-8-sig") as fh:   # a config saved with a byte-order mark still loads
+        CFG.update(json.load(fh))
     base = os.path.dirname(os.path.abspath(path))
     ANIMS = os.path.join(base, CFG["clips_dir"])
     if CFG.get("agent_yaw_file"):
@@ -169,6 +171,12 @@ def main():
     parser.add_argument("--only", nargs="*", default=None)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     load_config(args.config)
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg not found on PATH: the videos cannot be made")
+    os.makedirs(args.out, exist_ok=True)
+    old_index = os.path.join(args.out, f"{args.character}.json")
+    if os.path.exists(old_index):
+        os.remove(old_index)   # a failed re-render must not leave the last run's index to be shown as current
     entry = CFG["characters"].get(args.character)
     if entry is None:
         sys.exit(f"unknown character {args.character}; known: {', '.join(CFG['characters'])}")
@@ -195,6 +203,7 @@ def main():
     index = []          # one entry per clip: its video and its sheet strips
     started = time.time()
     base_yaw = model.rotation_euler.z
+    found = []          # every clip name in the files, to say what --only could have matched
 
     for name in files:
         path = os.path.join(ANIMS, name)
@@ -209,6 +218,7 @@ def main():
         shared = [b for b in order if b in source.pose.bones]
         for action in sorted(actions, key=lambda a: a.name):
             clip = action.name.split("|")[-1]
+            found.append(clip)
             if args.only and clip not in args.only:
                 continue
             source.animation_data_create()
@@ -284,12 +294,18 @@ def main():
                 video.stdin.write(video_frame(big, clip, number, total).tobytes())
                 frames.append((number, [im.resize((args.tile, args.tile), Image.LANCZOS) for im in big]))
             video.stdin.close()
-            video.wait()
+            if video.wait() != 0:
+                sys.exit(f"{args.character} {clip}: ffmpeg failed (exit {video.returncode}); no video was written")
             strips = write_strips(args, clip_dir, clip, frames)
             index.append({"clip": clip, "frames": len(frames), "fps": FPS, "video": video_rel, "strips": strips})
             print(f"{args.character} {clip}: {len(frames)} frames ({time.time() - started:.0f}s)", flush=True)
         bpy.data.objects.remove(source)
 
+    if not index:
+        sys.exit(f"{args.character}: no clip was rendered (--only={args.only}); clips in the files: {', '.join(sorted(set(found))) or 'none'}")
+    for name in (args.only or []):
+        if name not in found:
+            print(f"NOTE {args.character}: --only {name} matched no clip", flush=True)
     if SCALE_CLAMPED:
         print(f"NOTE {args.character}: scale above 5 drawn as 1 on {SCALE_CLAMPED}", flush=True)
     with open(os.path.join(args.out, f"{args.character}.json"), "w", encoding="utf-8") as fh:

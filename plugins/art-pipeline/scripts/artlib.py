@@ -702,6 +702,8 @@ def _check_part(root, cfg, where, kind, part, probs):
             probs.append("%s: reference %d must be a file under %s/" % (w, i + 1, cfg["reference_dir"]))
         elif not os.path.isfile(os.path.join(root, f)):
             probs.append("%s: reference %s does not exist" % (w, f))
+        elif not f.lower().endswith(IMG_EXT + AUDIO_EXT + VIDEO_EXT):   # the human would approve a file name they cannot see
+            probs.append("%s: reference %s cannot be shown on the review sheet; use %s" % (w, f, ", ".join(IMG_EXT + AUDIO_EXT + VIDEO_EXT)))
         else:
             files.append(f)
         if not _text(r.get("source"), 10):

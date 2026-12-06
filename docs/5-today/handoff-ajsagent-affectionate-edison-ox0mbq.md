@@ -35,3 +35,5 @@ None opened.
 - CI installs numpy and Pillow, pins Python, .gitignore added and .pyc untracked. (verify.py: 145 checks)
 
 - run_all.py and review_page.py stop reporting success on typos, empty renders and failed pages. (verify.py: 147 checks)
+
+- Review sheet CR staleness, unsupported references, angle_sheets zero-clip and ffmpeg checks. (verify.py: 149 checks)

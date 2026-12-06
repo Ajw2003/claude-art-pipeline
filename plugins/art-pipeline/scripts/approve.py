@@ -83,7 +83,7 @@ def main(argv):
             print("approve.py: " + str(exc), file=sys.stderr)
             return 1
         sp = artlib.sheet_path(root, cfg, sid)
-        with open(sp, "w", encoding="utf-8") as fh:
+        with open(sp, "w", encoding="utf-8", newline="") as fh:   # no newline rewriting: the sheet must read back exactly
             fh.write(page)
         print("Spec %s is complete. Review sheet: %s" % (sid, os.path.relpath(sp, root).replace(os.sep, "/")))
         print("1. Show the human the sheet (send the file, or publish it as a page) and commit it.")

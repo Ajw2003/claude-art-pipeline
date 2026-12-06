@@ -540,6 +540,20 @@ try:
         os.waitpid(pid, 0)
         report(b"Approved:" in txt, "approve.py grant approves when the id is typed at a real terminal")
         d = d_keep
+        # a CR in the spec text must not make the sheet permanently stale; a reference the human cannot see is refused
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d)
+        sp = spec(d)
+        sp["items"][0]["parts"]["model"]["references"][0]["source"] = "line one\r\nline two, a long citation"
+        write(d, "docs/art/specs/powder.json", json.dumps(sp))
+        check(d)
+        sp_loaded, _p = hm.artlib.validate_spec(d, hm.artlib.load_config(d), "powder")
+        report(hm.sheet.is_current(d, hm.artlib.load_config(d), "powder", sp_loaded), "a spec text with a carriage return still gives a current review sheet")
+        write(d, "docs/art/reference/powder/notes.pdf", "pdf")
+        sp["items"][0]["parts"]["model"]["references"][0]["file"] = "docs/art/reference/powder/notes.pdf"
+        write(d, "docs/art/specs/powder.json", json.dumps(sp))
+        _sp, probs = hm.artlib.validate_spec(d, hm.artlib.load_config(d), "powder")
+        report(any("cannot be shown" in x for x in probs), "a reference file type the review sheet cannot show is refused")
+        d = d_keep
     rc, o = gate(d)
     report("- Assets/Anim/musk0.anim\n" not in o.get("reason", "") + "\n",  # its frame-sheet line is a later test's
            "gate: art covered by an approval passes")
