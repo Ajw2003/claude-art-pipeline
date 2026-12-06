@@ -53,3 +53,5 @@ None opened.
 - Quarantine restores the session-start baseline. (verify.py: 161 checks)
 
 - seen records in the sheet's own repo too. (verify.py: 162 checks)
+
+- grant survives a bad ledger and says to commit. (verify.py: 163 checks)

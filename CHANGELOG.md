@@ -26,6 +26,7 @@
 - Documentation fixes from the whole-repo review: README status, needs, config table and review-gate wording; CHANGELOG structure; Today, handoff, NEXT-SESSION and Decisions refreshed; proposal page banner; example paths anonymised; .pyc files untracked.
 - Undoing art a command made without approval now puts back the version the person had uncommitted when the session started, not the last commit (review batch 15 finding 18).
 - A review sheet opened in another registered repo is now recorded in that repo's ledger, so its sheets no longer read 'not opened' (review batch 15 finding 19).
+- approve.py grant no longer fails or hides the written approval when one session ledger is unreadable: it names the bad ledger and tells the human to commit the approval before starting Claude (review batch 15 finding 23).
 
 ## 0.11.3 - 2026-12-01
 

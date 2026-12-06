@@ -555,6 +555,7 @@ try:
     if os.name != "nt":
         import pty
         d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)   # item() writes into the outer d
+        write(d, ".git/art-pipeline/broken.json", "{not json")
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(d); os.execv(sys.executable, [sys.executable, APPROVE, "grant", "powder"])
@@ -570,6 +571,8 @@ try:
             pass
         os.waitpid(pid, 0)
         report(b"Approved:" in txt, "approve.py grant approves when the id is typed at a real terminal")
+        report(b"broken.json" in txt and b"COMMIT IT" in txt,
+               "approve.py grant still reports the approval when one ledger is unreadable, names it, and says to commit")
         d = d_keep
         # a CR in the spec text must not make the sheet permanently stale; a reference the human cannot see is refused
         d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d)

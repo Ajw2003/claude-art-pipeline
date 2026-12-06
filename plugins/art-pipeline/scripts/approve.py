@@ -109,11 +109,20 @@ def main(argv):
         print("Not approved.")
         return 1
     h = artlib.write_approval(root, cfg, artlib.make_approval(root, cfg, sid, spec, "human at a terminal", "typed id"))
+    failed = []
     for lp in glob.glob(os.path.join(gitdir, "art-pipeline", "*.json")):
-        led = artlib.load_ledger(lp)
-        led["granted"].append(h)
-        artlib.save_ledger(lp, led)
-    print("Approved: %s/%s.json. Commit it." % (cfg["approval_dir"], sid))
+        try:   # one unreadable ledger must not stop the others, or hide that the approval was written
+            with artlib.locked(lp):
+                led = artlib.load_ledger(lp)
+                led["granted"].append(h)
+                artlib.save_ledger(lp, led)
+        except (ValueError, OSError) as e:
+            failed.append("%s (%s)" % (os.path.basename(lp), e))
+    print("Approved: %s/%s.json. COMMIT IT NOW, before you start Claude again: a session that starts with "
+          "this file uncommitted treats it as written by the agent and removes it." % (cfg["approval_dir"], sid))
+    if failed:
+        print("The approval is written, but these session ledgers could not be updated: %s. Those sessions "
+              "will not see it until they restart." % "; ".join(failed))
     return 0
 
 
