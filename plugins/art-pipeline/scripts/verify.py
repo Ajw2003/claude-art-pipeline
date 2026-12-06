@@ -160,7 +160,9 @@ spec = importlib.util.spec_from_file_location("art_pipeline_hook", HOOK)
 hm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hm)
 
-try:
+def _checks():
+    """Never called. run_sections() runs this body one top-level comment block at a time, so a crash in one
+    section is reported as a failed check and the sections after it still run."""
     # 1 hooks.json <-> EVENTS
     reg = set()
     for entries in json.load(open(HOOKS_JSON))["hooks"].values():
@@ -1298,12 +1300,30 @@ try:
     rc, out, _ = hook("gate", d, session="oldled")
     report("art/own.fbx" in out and "art/merged.fbx" not in out,
            "gate: a ledger from before `began` existed still leaves merged-in art out and lists the session's own commit")
-except BaseException:
-    print("\nverify.py stopped after check %d (%s); the checks after it did not run." % (STEP, LAST), file=sys.stderr)
-    raise
-finally:
-    for t in TMP:
-        shutil.rmtree(t, ignore_errors=True)
+
+def run_sections():
+    import inspect
+    import textwrap
+    import traceback
+    lines = textwrap.dedent("".join(inspect.getsource(_checks).splitlines(True)[3:])).splitlines()
+    first = inspect.getsourcelines(_checks)[1] + 3          # source line of the body's first line, for tracebacks
+    starts = [0] + [i for i, ln in enumerate(lines) if i and ln.startswith("# ")]
+    ns = globals()
+    try:
+        for a, b in zip(starts, starts[1:] + [len(lines)]):
+            code = "\n" * (first + a - 1) + "\n".join(lines[a:b]) + "\n"
+            try:
+                exec(compile(code, __file__, "exec"), ns)
+            except Exception:
+                report(False, "the section at line %d stopped with an error (checks in it after the error did not run): %s"
+                       % (first + a, traceback.format_exc().strip().splitlines()[-1]))
+                traceback.print_exc(file=sys.stderr)
+    finally:
+        for t in TMP:
+            shutil.rmtree(t, ignore_errors=True)
+
+
+run_sections()
 
 print("\n" + "=" * 42)
 if FAILURES:
