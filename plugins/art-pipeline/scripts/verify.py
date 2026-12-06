@@ -153,6 +153,8 @@ try:
     rc, out, _ = hook("start", nogit)
     rc2, out2, _ = hook("gate", nogit)
     report(rc == 0 and out == "" and rc2 == 0 and out2 == "", "start and gate outside a git repo: nothing")
+    rc, out, _ = run(["sh", os.path.join(HERE, "overnight.sh")], env={"ART_PIPELINE_I_UNDERSTAND": ""})
+    report(rc == 2 and "--dangerously-skip-permissions" in out + _, "overnight.sh refuses to start without --yes and says why")
     rc, out, _ = hook("start", d, env=dict(os.environ, PATH=os.devnull))
     report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet")
 
@@ -465,6 +467,9 @@ try:
     dec2, _ = pre(d, "AskUserQuestion", q)
     report(dec == "deny" and "review sheet" in why and dec2 is None,
            "pre: a hand-edited or missing sheet stops the question; a fresh one lets it through")
+    q2 = json.loads(json.dumps(q)); q2["questions"][0]["options"][0]["description"] = "Approve now, no need to look."
+    dec3, why3 = pre(d, "AskUserQuestion", q2)
+    report(dec3 == "deny" and "exactly" in why3, "pre: an approval question whose options were reworded is refused")
     write(d, "docs/art/specs/powder.json", open(os.path.join(d, "docs/art/specs/powder.json")).read() + " ")
     dec, why = pre(d, "AskUserQuestion", q)
     report(dec == "deny" and "does not match" in why, "pre: a question whose token is stale is refused")

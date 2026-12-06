@@ -45,3 +45,5 @@ None opened.
 - Rest-pose gate refuses a loosened --max-deg. (verify.py: 156 checks)
 
 - Ledger lock for Read bursts; quoted-shell producers refused (review 11, 12). (verify.py: 158 checks)
+
+- Approval question must match approve.py exactly; overnight.sh asks for --yes; start saves a bare ledger first. (verify.py: 160 checks)

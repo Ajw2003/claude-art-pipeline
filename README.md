@@ -144,7 +144,7 @@ interpreter, `ART_PIPELINE_DEBUG=1` traces `run.sh`.
 
 For a run with nobody there to approve anything, start Claude Code with
 `sh plugins/art-pipeline/scripts/overnight.sh` (arguments pass through to `claude`, so
-`sh overnight.sh -p "..."` runs headless). It sets `ART_PIPELINE=unattended`, switches every
+`sh overnight.sh --yes -p "..."` runs headless; it refuses to start without `--yes`, because it turns permission prompts off, so use a container or a throwaway checkout). It sets `ART_PIPELINE=unattended`, switches every
 house-rules feature group off except autosave and handoff, sets `HOUSE_RULES_PROMPT_TIMEOUT=30`, and
 starts `claude --dangerously-skip-permissions`.
 

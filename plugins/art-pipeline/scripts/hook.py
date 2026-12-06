@@ -78,6 +78,9 @@ def event_start():
     if p.get("source") in ("resume", "compact") and os.path.exists(path):
         pass
     else:
+        # a bare ledger first: hashing every dirty art file can outlast the hook timeout, and a killed start must still
+        # leave the session armed (the enriched ledger below replaces it when the scan finishes)
+        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root)))
         # art already changed when the session starts is the person's, never undone by this session
         artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), artlib.changed_art(root, cfg)))
     if artlib.unattended(root):
@@ -310,6 +313,11 @@ def event_pre():
             if not _sheet_ok(root, cfg, sid):
                 return deny("the review sheet for %s is missing or out of date; run approve.py check %s and show "
                             "the human the sheet before asking." % (sid, sid))
+            import approve   # the human is shown this exact text and these options, not words the agent chose
+            spec, _probs = artlib.validate_spec(root, cfg, sid)
+            if ti.get("questions") != approve.question(root, cfg, sid, spec)["questions"]:
+                return deny("the approval question for %s must be exactly the one approve.py check %s prints; "
+                            "change nothing in its text or options." % (sid, sid))
         return 0
     absf = os.path.realpath(os.path.join(p.get("cwd") or os.getcwd(), ti.get("file_path") or ti.get("notebook_path")))
     rel = os.path.relpath(absf, os.path.realpath(root)).replace(os.sep, "/")
