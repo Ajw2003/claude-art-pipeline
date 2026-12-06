@@ -1,5 +1,7 @@
 # Today
 
+2026-12-06: this repo only hosted a session whose work went to Ajw2003/AjsClaudeCodeTools (plugin hardening lane C); nothing here changed.
+
 ## 2026-11-25
 
 - 0.11.2 version fix and merge fix (PR from `AjsAgent/art-pipeline-0.11.2`): PR #17 landed the 0.11.2 code and changelog but left `plugin.json` at 0.11.1, so the marketplace never offered it; it now says 0.11.2. Also, a merge or fast-forward pull after the session started listed every art file on the other branch (PlunderSpell: 6112 files, 919 art, against the 8 files, no art that the session committed); `changed_files` now counts only commits on the session's own line made after the ledger's new `began` time. `verify.py` 126 checks pass (4 new). Not done: the Stop message still prints every listed file with no cap, which made it 128 KB in that session.
