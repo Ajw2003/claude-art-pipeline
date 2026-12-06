@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (`report.md`, with one file per batch under `parts/`). All 24 batches are reviewed; it proposes fixes and changes nothing in the plugin.
+- Fixed (review finding, highest priority): a SessionStart caused by `resume` or `compact` no longer wipes the session ledger in `plugins/art-pipeline/scripts/hook.py`, so an uncommitted approval and the record of models already made survive; `startup` and `clear` still begin fresh. New check in `verify.py` (130 checks).
 
 ## 0.11.3 - 2026-12-01
 
