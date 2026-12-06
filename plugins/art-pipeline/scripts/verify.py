@@ -962,6 +962,7 @@ try:
         from PIL import Image
     except ImportError:
         print("    (skipped the compare check: it needs numpy and Pillow)")
+        report(not os.environ.get("CI"), "the compare check ran (CI must install numpy and Pillow, not skip it)")
     else:
         d = tempfile.mkdtemp(prefix="art-pipeline-cmp-")
         TMP.append(d)

@@ -31,3 +31,5 @@ None opened.
 - Empty repo start tracks first commits (review 10). (verify.py: 142 checks)
 
 - Batch 14 plugin fixes: timeouts, PowerShell, run.sh messages, Stop cap, reviewer prompt. (verify.py: 145 checks)
+
+- CI installs numpy and Pillow, pins Python, .gitignore added and .pyc untracked. (verify.py: 145 checks)
