@@ -41,3 +41,5 @@ None opened.
 - Frame-sheet gates stop passing on nothing; Unity and Blender script hardening (C# and Blender parts untested). (verify.py: 154 checks)
 
 - Model-build scripts stop mixing old and new views; rest-pose gate refuses 0 compared bones. (verify.py: 155 checks)
+
+- Rest-pose gate refuses a loosened --max-deg. (verify.py: 156 checks)

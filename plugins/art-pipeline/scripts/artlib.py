@@ -494,6 +494,8 @@ def rest_pose_problems(root, rec):
     if "bones" in rest and not rest["bones"]:   # blender_frame_sheets.py always writes the list; hand-made files may lack it
         return ["the rest-pose comparison %s compared 0 bones (no clip file given, no armature in it, or other bone names), "
                 "so it proves nothing: pass --clips with the clip file and run blender_frame_sheets.py again" % rp]
+    if isinstance(rest.get("max_deg"), (int, float)) and rest["max_deg"] > 5:   # --max-deg 180 would empty "mismatch"
+        return ["the rest-pose comparison %s used --max-deg %s; the gate accepts nothing above 5 degrees" % (rp, rest["max_deg"])]
     unmatched = (rest.get("only_in_model") or []) + (rest.get("only_in_clips") or [])
     if unmatched and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
         return ["%d bones exist in only one of the model and the clip file (%s): the comparison skipped them; fix the names or "

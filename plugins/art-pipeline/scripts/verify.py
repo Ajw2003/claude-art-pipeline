@@ -1049,6 +1049,10 @@ try:
     report(any("compared 0 bones" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "r.json"}))
            and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
            "a rest-pose comparison of zero bones is a problem; one that compared bones is not")
+    write(dr, "loose.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "max_deg": 180, "bones": [{"bone": "Hips", "deg": 90}], "mismatch": []}))
+    report(any("max-deg" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "loose.json"}))
+           and hm.artlib.anim_asset("animations/walk.fbx", hm.artlib.load_config(dr)),
+           "a rest-pose comparison made with a loose --max-deg is refused; a clip folder at the repo root is gated")
 
     # reviewer records: skip only the Read requirement
     def reviewer_record(d, name="art-reviewer"):
