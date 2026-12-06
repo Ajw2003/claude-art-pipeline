@@ -61,3 +61,5 @@ None opened.
 - angle-review-sheets partial runs and SKILL.md commands. (verify.py: 163 checks)
 
 - angle_sheets rig, font and fps checks. (verify.py: 163 checks)
+
+- Batch 18 skill pages and frame-sheet script checks. (verify.py: 163 checks)

@@ -9,7 +9,7 @@ takes that sheet's framing height, row order and loop flags, so every cell is th
 a controlled comparison (frame_sheet_pages.py compare lays the two side by side and scores every cell).
 
 Run with Blender itself or the bpy module (EEVEE needs a GPU; without one use --engine CYCLES):
-  blender -b --factory-startup -P blender_frame_sheets.py -- --model <model.fbx|.glb|.blend> [--clips <clip file>] \
+  blender -b --factory-startup --python-exit-code 1 -P blender_frame_sheets.py -- --model <model.fbx|.glb|.blend> [--clips <clip file>] \
           --out <dir> [--name N] [--match <out>/raw/<unity name>.json] [--steps 5] [--max-deg 5] \
           [--gap BoneA BoneB] [--dir Bone] [--engine BLENDER_EEVEE]
 Paths must be absolute. Without --clips the actions inside the model file are used. Writes <out>/raw/<name>_blender.png
@@ -58,6 +58,7 @@ ap.add_argument("--gap", nargs=2, metavar=("BONE_A", "BONE_B"))
 ap.add_argument("--dir", metavar="BONE")
 ap.add_argument("--engine", default="BLENDER_EEVEE")
 a = ap.parse_args(argv)
+PROBE_MISSING = set()
 W, H = (int(x) for x in CAMERA["cell"])
 match = None
 if a.match:
@@ -65,7 +66,11 @@ if a.match:
         match = json.load(fh)
     if "frame" not in match:
         sys.exit("blender_frame_sheets: %s has no framing height; re-render it with this plugin's unity_frame_sheets.sh" % a.match)
+if a.steps and match and a.steps != match["steps"]:
+    sys.exit("blender_frame_sheets: --steps %d differs from the Unity sheet's %d; drop --steps or re-render Unity" % (a.steps, match["steps"]))
 a.steps = a.steps or (match["steps"] if match else int(CAMERA["steps"][0]))
+if a.steps < 2:
+    sys.exit("blender_frame_sheets: --steps must be at least 2 (a non-looping clip is sampled first to last)")
 name = a.name or os.path.splitext(os.path.basename(a.model))[0]
 raw_dir = os.path.join(a.out, "raw")
 os.makedirs(raw_dir, exist_ok=True)
@@ -93,9 +98,14 @@ def load(path):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 model_objs, rig, model_actions = load(a.model)
+for o in [o for o in model_objs if o.type not in ("MESH", "ARMATURE")]:   # lights and cameras in the model file would change the look
+    bpy.data.objects.remove(o)
+model_objs = [o for o in model_objs if o.name in bpy.data.objects]
 if rig is None:
     sys.exit("blender_frame_sheets: %s has no armature" % a.model)
 if a.clips and os.path.normcase(os.path.abspath(a.clips)) != os.path.normcase(os.path.abspath(a.model)):
+    for x in list(model_actions):   # same-named takes in both files would come back as Idle.001 and no longer match Unity's labels
+        bpy.data.actions.remove(x, do_unlink=True)
     clip_objs, clip_rig, actions = load(a.clips)
     for o in clip_objs:  # the clip file brings its own armature and meshes: hide them, keep its actions
         o.hide_render = o.hide_viewport = True
@@ -212,6 +222,10 @@ def probe(r):
     """The same numbers unity_frame_sheets.cs writes, in Unity's axes (x right, y up, z forward)."""
     out, m = {}, r.matrix_world
     pb = r.pose.bones
+    for n in (list(a.gap or []) + ([a.dir] if a.dir else [])):
+        if n not in pb and n not in PROBE_MISSING:
+            PROBE_MISSING.add(n)
+            print("PROBE: bone %s not found in the rig; its row shows '-'" % n)
     if a.gap and all(n in pb for n in a.gap):
         out["gap"] = round(((m @ pb[a.gap[0]].head) - (m @ pb[a.gap[1]].head)).length, 3)
     if a.dir and a.dir in pb:

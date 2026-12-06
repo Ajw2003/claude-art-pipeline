@@ -22,21 +22,23 @@ they are, so a difference means the engine changed the motion, not that the came
 
 ## Steps
 
-Scripts are in `scripts/` next to this file. Needs a running Unity Editor with the Unity CLI, and Blender
-(`blender` on PATH, or `pip install bpy`), numpy and Pillow.
+Scripts are in `${CLAUDE_PLUGIN_ROOT}/skills/frame-sheet-compare/scripts/` (called `scripts/` below). Needs a
+running Unity Editor with the Unity CLI (`unity` on PATH), and Blender (`blender` on PATH; with no GPU add
+`--engine CYCLES`), numpy and Pillow. Without Blender, `pip install bpy` works: run the script with the same
+Python that has bpy and pass the same options with no `--` before them.
 
 ```bash
 # 1. Unity, Edit mode only (never Play): a prefab, a model file or a folder of prefabs, optionally =<controller or clip file>
 bash scripts/unity_frame_sheets.sh --project <Unity project> --out <dir> [--gap Hand.L Hand.R] [--dir <prop bone>] <entry> [...]
 # 2. Blender: the clip file's actions on the model's armature, matched to the Unity sheet
-blender -b --factory-startup -P scripts/blender_frame_sheets.py -- --model <model> --clips <clip file.fbx> \
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender_frame_sheets.py -- --model <model> --clips <clip file.fbx> \
      --out <dir> --name <name> --match <dir>/raw/<unity name>.json [--gap Hand.L Hand.R] [--dir <prop bone>]
 # 3. Label, then compare
-python scripts/frame_sheet_pages.py label <dir>
-python scripts/frame_sheet_pages.py compare <dir> <unity name> <name>_blender [--min-overlap 0.95] [--tolerance-px 2]
+python3 scripts/frame_sheet_pages.py label <dir>
+python3 scripts/frame_sheet_pages.py compare <dir> <unity name> <name>_blender [--min-overlap 0.95] [--tolerance-px 2]
 # optional
-python scripts/frame_sheet_pages.py pages <dir>    # overview pages for many models
-python scripts/frame_sheet_pages.py probes <dir>   # bone gap and prop direction, Unity beside Blender
+python3 scripts/frame_sheet_pages.py pages <dir>    # overview pages for many models
+python3 scripts/frame_sheet_pages.py probes <dir>   # bone gap and prop direction, Unity beside Blender
 ```
 
 Pass absolute paths to Blender. `compare` prints a `RESULT` line per row and overall, and exits 1 on a fail.
@@ -66,7 +68,7 @@ Pass absolute paths to Blender. `compare` prints a `RESULT` line per row and ove
 - **`SkinnedMeshRenderer.forceMatrixRecalculationPerRender`** is set, or every render in one Editor frame shows the
   first pose.
 - **5-second Unity CLI calls.** The renderer does one entry per call and resumes. A "Main thread operation timed
-  out" is a busy Editor: run that entry again.
+  out" is a busy Editor: run again with only that entry (each run starts a new run id and restarts at entry 1).
 - **Dark armour.** The silhouette threshold is 6 grey levels from the background; 18 lost black armour.
 - **Rest pose.** `<name>_rest.json` lists bones more than 5 degrees off the model's rest. A clip exported on another
   rest pose turns every prop on those bones by the difference while the bone names still match; re-export it.

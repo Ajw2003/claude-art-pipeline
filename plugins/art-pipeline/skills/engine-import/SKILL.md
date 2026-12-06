@@ -87,6 +87,7 @@ public class <Name>ModelImporter : AssetPostprocessor
         if (kind == Kind.Humanoid) m.humanDescription = WithBoneMap(m.humanDescription);   // <BoneMap> rows
     }
     void OnPreprocessAnimation() {
+        if (KindOf(assetPath) is not Kind kind || kind == Kind.Prop) return;   // only the model folder this postprocessor owns
         var m = (ModelImporter)assetImporter; var loops = LoopsIn(assetPath);
         var clips = m.defaultClipAnimations;
         foreach (var c in clips) {
