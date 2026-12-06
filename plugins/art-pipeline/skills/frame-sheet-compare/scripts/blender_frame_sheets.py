@@ -45,7 +45,7 @@ def read_camera(path):
 
 CAMERA = read_camera(os.path.join(HERE, "frame_camera.txt"))
 
-argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]   # `pip install bpy` runs have no "--"
 ap = argparse.ArgumentParser(prog="blender_frame_sheets.py")
 ap.add_argument("--model", required=True)
 ap.add_argument("--clips")
@@ -120,11 +120,14 @@ if clip_rig is not None:
             continue
         q1, q2 = rest_local(b).to_quaternion(), rest_local(clip_bones[b.name]).to_quaternion()
         deg = math.degrees(q1.rotation_difference(q2).angle)
-        deg = min(deg, 360 - deg)
         rest["bones"].append({"bone": b.name, "deg": round(deg, 2)})
         if deg > a.max_deg:
             rest["mismatch"].append({"bone": b.name, "deg": round(deg, 2)})
     rest["only_in_clips"] = [b.name for b in clip_bones if b.name not in model_bones]
+    if not rest["bones"]:
+        print("REST WARNING: 0 bones compared (%d only in the model, %d only in the clip file): the clip file has no "
+              "armature or its bone names differ, so this is NOT a pass" % (len(rest["only_in_model"]), len(rest["only_in_clips"])), flush=True)
+rest["compared"] = len(rest["bones"])
 rest_path = os.path.join(a.out, name + "_rest.json")
 with open(rest_path, "w", encoding="utf-8") as fh:
     json.dump(rest, fh, indent=1)
@@ -134,7 +137,14 @@ print("REST: %d bones compared, %d over %.1f deg: %s" % (
     ", ".join("%s %.1f" % (m["bone"], m["deg"]) for m in rest["mismatch"]) or "none"))
 
 scene = bpy.context.scene
-scene.render.engine = a.engine
+for engine in dict.fromkeys([a.engine, "BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES"]):   # Blender 4.2-4.5 renamed EEVEE
+    try:
+        scene.render.engine = engine
+        break
+    except TypeError:
+        continue
+if scene.render.engine != a.engine:
+    print("NOTE: render engine %s is not available here; using %s" % (a.engine, scene.render.engine), flush=True)
 scene.render.resolution_x, scene.render.resolution_y = W, H
 scene.render.resolution_percentage = 100
 scene.render.film_transparent = True  # the background colour goes in afterwards, exactly as Unity clears to it
@@ -226,6 +236,8 @@ blank = np.broadcast_to(cells[0][0, 0], (H, W, 4))
 grid.append([c for cell in cells for c in [cell] + [blank] * (a.steps - 1)])
 by_label = {}
 for act in actions:
+    if act.name.split("|")[-1] in by_label:
+        print("WARN: two actions share the label %s; the second is ignored" % act.name.split("|")[-1], flush=True)
     by_label.setdefault(act.name.split("|")[-1], act)
 if match:  # Unity's rows in Unity's order; a clip only one side has still gets a row, left empty on the other
     plan = [(r["label"], r.get("loop", False)) for r in match["rows"][1:]]

@@ -487,9 +487,13 @@ def rest_pose_problems(root, rec):
         return ["rest-pose comparison %r does not exist (blender_frame_sheets.py writes <name>_rest.json)" % rp]
     try:
         with open(os.path.join(root, rp), "r", encoding="utf-8-sig") as fh:
-            mis = json.load(fh).get("mismatch") or []
+            rest = json.load(fh)
+        mis = rest.get("mismatch") or []
     except Exception as exc:
         return ["rest-pose comparison %s is unreadable (%s)" % (rp, exc)]
+    if rest.get("clips") not in (None, rest.get("model")) and not rest.get("bones"):
+        return ["the rest-pose comparison %s compared 0 bones (the clip file has no armature or other bone names), so it "
+                "proves nothing: fix the clip file and run blender_frame_sheets.py again" % rp]
     if mis and len(str(rec.get("rest_ok") or "").strip()) < MIN_SEEN:
         worst = sorted(mis, key=lambda m: -m.get("deg", 0))[:6]
         return ["the clip file was exported on another rest pose than the model (%s): re-export the clips on the "

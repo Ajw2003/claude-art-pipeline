@@ -1011,6 +1011,37 @@ try:
                and "RESULT idle: FAIL worst overlap 0.000" in out_diff and "RESULT rest pose: PASS" in out_diff
                and os.path.isfile(os.path.join(d, "compare_u_1.png")),
                "frame sheets: compare passes identical sheets and fails a pose that moved, naming the clip")
+        blank = np.full((16, 16, 3), 50, np.uint8)
+        for name in ("e1", "e2"):
+            Image.fromarray(blank).save(os.path.join(d, "raw", name + ".png"))
+            with open(os.path.join(d, "raw", name + ".json"), "w", encoding="utf-8") as fh:
+                json.dump(dict(meta, name=name), fh)
+        rc_blank, out_blank, _ = run([sys.executable, pages, "compare", d, "e1", "e2"])
+        report(rc_blank == 1 and "empty silhouette in both" in out_blank,
+               "frame sheets: two blank sheets FAIL the comparison instead of scoring a perfect match")
+        with open(os.path.join(d, "raw", "nopic.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(meta, name="nopic"), fh)
+        for nm in os.listdir(os.path.join(d, "raw")):   # label also reads each sheet's engine
+            if nm.endswith(".json"):
+                jp = os.path.join(d, "raw", nm); mj = json.load(open(jp)); mj["engine"] = "unity"; json.dump(mj, open(jp, "w"))
+        rc_lab, out_lab, _ = run([sys.executable, pages, "label", d])
+        report(rc_lab == 0 and "skipped nopic: no picture" in out_lab, "frame sheets: label skips a sheet with no picture and says so")
+
+    dr = tempfile.mkdtemp(prefix="art-pipeline-ush-"); TMP.append(dr)
+    if shutil.which("bash"):
+        ush = os.path.join(sdir, "unity_frame_sheets.sh")
+        rc, out, err = run(["bash", ush, "--project", os.path.join(dr, "no-such-project"), "--out", os.path.join(dr, "o"), "Assets/X.prefab"])
+        rc2, out2, err2 = run(["bash", ush, "--gap", "A"])
+        report(rc == 2 and "not a Unity project" in err and rc2 == 2 and "--gap needs two bone names" in err2,
+               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created")
+        report(not os.path.exists(os.path.join(dr, "o")), "unity_frame_sheets.sh: a refused run leaves no output folder behind")
+
+    # a rest-pose comparison that compared no bones proves nothing (review batch 18)
+    write(dr, "r.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "bones": [], "mismatch": [], "only_in_model": ["Hips"]}))
+    write(dr, "ok.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "bones": [{"bone": "Hips", "deg": 0}], "mismatch": []}))
+    report(any("compared 0 bones" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "r.json"}))
+           and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
+           "a rest-pose comparison of zero bones is a problem; one that compared bones is not")
 
     # reviewer records: skip only the Read requirement
     def reviewer_record(d, name="art-reviewer"):
