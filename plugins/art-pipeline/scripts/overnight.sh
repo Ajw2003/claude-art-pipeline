@@ -14,13 +14,13 @@
 #   A prompt those guards still raise is refused after 30 seconds and listed under "Waiting on you".
 set -eu
 
-command -v claude >/dev/null 2>&1 || { echo "overnight.sh: the claude command is not on PATH" >&2; exit 2; }
 if [ "${1:-}" = "--yes" ]; then shift; elif [ "${ART_PIPELINE_I_UNDERSTAND:-}" != "1" ]; then
   echo "overnight.sh starts claude with --dangerously-skip-permissions: no tool asks permission, so a mistake" >&2
   echo "is not stopped by a prompt. The destructive-command guard comes from the house-rules plugin, which this" >&2
   echo "script does not check is installed. Use a container or a throwaway checkout, then add --yes to go on." >&2
   exit 2
 fi
+command -v claude >/dev/null 2>&1 || { echo "overnight.sh: the claude command is not on PATH" >&2; exit 2; }
 echo "overnight.sh: unattended run, permission prompts are OFF (ART_PIPELINE=unattended)." >&2
 
 export ART_PIPELINE=unattended
