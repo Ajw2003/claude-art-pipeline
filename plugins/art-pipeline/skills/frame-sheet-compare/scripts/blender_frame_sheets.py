@@ -16,6 +16,7 @@ Paths must be absolute. Without --clips the actions inside the model file are us
 and .json, and <out>/<name>_rest.json (the rest-pose comparison); then run frame_sheet_pages.py label <out>.
 """
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -44,6 +45,8 @@ def read_camera(path):
 
 
 CAMERA = read_camera(os.path.join(HERE, "frame_camera.txt"))
+with open(os.path.join(HERE, "frame_camera.txt"), "rb") as _fh:   # the Unity side hashes the same file, line endings ignored
+    CAMERA_SHA = hashlib.sha256(_fh.read().replace(b"\r", b"")).hexdigest()
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]   # `pip install bpy` runs have no "--"
 ap = argparse.ArgumentParser(prog="blender_frame_sheets.py")
@@ -302,7 +305,7 @@ img.file_format = "PNG"
 img.save()
 with open(os.path.join(raw_dir, name + "_blender.json"), "w", encoding="utf-8") as fh:
     json.dump({"name": name + "_blender", "engine": "blender", "asset": a.model, "clips_from": a.clips or a.model,
-               "cell": [W, H], "steps": a.steps, "views": ["three-quarter", "side"], "axes": "x right, y up, z forward",
+               "camera_sha": CAMERA_SHA, "cell": [W, H], "steps": a.steps, "views": ["three-quarter", "side"], "axes": "x right, y up, z forward",
                "frame": {"height": height}, "matched_to": a.match or "",
                "probe_bones": {"gap": " ".join(a.gap or []), "dir": a.dir or ""}, "rest_pose": rest_path,
                "rows": rows}, fh, indent=1)

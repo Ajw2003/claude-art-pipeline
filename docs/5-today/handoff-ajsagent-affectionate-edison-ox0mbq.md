@@ -63,3 +63,5 @@ None opened.
 - angle_sheets rig, font and fps checks. (verify.py: 163 checks)
 
 - Batch 18 skill pages and frame-sheet script checks. (verify.py: 163 checks)
+
+- Frame sheets carry a camera fingerprint. (verify.py: 164 checks)

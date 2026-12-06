@@ -36,6 +36,7 @@ cfg="$project/Temp/art-pipeline-frame-sheets.txt"
 {
     echo "run $(date +%s)-$$"
     echo "out $(win "$out")"
+    echo "camera_sha $(tr -d '\r' < "$HERE/frame_camera.txt" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)"
     sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$HERE/frame_camera.txt"  # the camera both renderers share
     [ -n "$steps" ] && echo "steps $steps"
     [ -n "$gap" ] && echo "gap $gap"

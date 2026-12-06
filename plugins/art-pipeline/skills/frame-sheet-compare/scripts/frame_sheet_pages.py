@@ -208,6 +208,9 @@ def compare(d, unity_name, blender_name, min_overlap, rows_per_page, tolerance):
     um, bm = metas[unity_name], metas[blender_name]
     if (um["cell"], um["steps"], um["views"]) != (bm["cell"], bm["steps"], bm["views"]):
         sys.exit("frame_sheet_pages: the two sheets differ in cell, steps or views; render Blender with --match")
+    if um.get("camera_sha") and bm.get("camera_sha") and um["camera_sha"] != bm["camera_sha"]:
+        sys.exit("frame_sheet_pages: frame_camera.txt changed between the Unity and Blender renders (fov, angles, light "
+                 "or background differ); render both again")
     if abs(um.get("frame", {}).get("height", -1) - bm.get("frame", {}).get("height", -2)) > 1e-4:
         sys.exit("frame_sheet_pages: the two sheets are framed on different heights; render Blender with --match %s"
                  % os.path.join(d, "raw", unity_name + ".json"))

@@ -1068,6 +1068,13 @@ try:
         rc_blank, out_blank, _ = run([sys.executable, pages, "compare", d, "e1", "e2"])
         report(rc_blank == 1 and "empty silhouette in both" in out_blank,
                "frame sheets: two blank sheets FAIL the comparison instead of scoring a perfect match")
+        for name, sha in (("cu", "aaa"), ("cb", "bbb")):
+            Image.fromarray(figure).save(os.path.join(d, "raw", name + ".png"))
+            with open(os.path.join(d, "raw", name + ".json"), "w", encoding="utf-8") as fh:
+                json.dump(dict(meta, name=name, camera_sha=sha), fh)
+        rc_cam, out_cam, err_cam = run([sys.executable, pages, "compare", d, "cu", "cb"])
+        report(rc_cam != 0 and "frame_camera.txt changed" in (out_cam + err_cam),
+               "frame sheets: compare refuses two sheets rendered with different camera settings")
         vdir = os.path.join(d, "views"); os.makedirs(vdir)
         mdir = os.path.join(HERE, "..", "skills", "model-build", "scripts")
         for n, size in (("three_quarter", 32), ("front", 32), ("side", 16), ("wireframe", 32)):

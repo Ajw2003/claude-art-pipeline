@@ -20,7 +20,7 @@
 // - One entry per call, resumed through SessionState: the Unity CLI stops a call after 5 s of main-thread time.
 var cfgPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath), "Temp/art-pipeline-frame-sheets.txt");
 if (!System.IO.File.Exists(cfgPath)) return "FAIL no config at " + cfgPath + " (run unity_frame_sheets.sh)";
-string runId = "", outDir = null, gapA = null, gapB = null, dirBone = null;
+string runId = "", cameraSha = "", outDir = null, gapA = null, gapB = null, dirBone = null;
 int Steps = 5, W = 240, H = 320;
 float fov = 30f, pitch = 8f, fit = 1.4f;
 var yaws = new System.Collections.Generic.List<float>();
@@ -43,6 +43,7 @@ foreach (var raw in System.IO.File.ReadAllLines(cfgPath))
     string key = sp < 0 ? line : line.Substring(0, sp), val = sp < 0 ? "" : line.Substring(sp + 1).Trim();
     if (key == "run") runId = val;
     else if (key == "out") outDir = val;
+    else if (key == "camera_sha") cameraSha = val;
     else if (key == "steps") Steps = int.Parse(val);
     else if (key == "cell") { var n = Nums(val); W = (int)n[0]; H = (int)n[1]; }
     else if (key == "fov") fov = Nums(val)[0];
@@ -221,7 +222,7 @@ System.IO.File.WriteAllBytes(System.IO.Path.Combine(rawDir, name + ".png"), shee
 UnityEngine.Object.DestroyImmediate(sheet);
 preview.Cleanup();
 var json = $"{{\"name\": \"{Esc(name)}\", \"engine\": \"unity\", \"asset\": \"{Esc(assetPath)}\", \"clips_from\": \"{Esc(clipsFrom)}\", " +
-           $"\"cell\": [{W}, {H}], \"steps\": {Steps}, \"views\": [\"three-quarter\", \"side\"], \"axes\": \"x right, y up, z forward\", " +
+           $"\"camera_sha\": \"{cameraSha}\", \"cell\": [{W}, {H}], \"steps\": {Steps}, \"views\": [\"three-quarter\", \"side\"], \"axes\": \"x right, y up, z forward\", " +
            $"\"probe_bones\": {{\"gap\": \"{gapA} {gapB}\", \"dir\": \"{dirBone}\"}}, " +
            $"\"frame\": {{\"height\": {height.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}}}, \"rows\": [\n  {string.Join(",\n  ", rowJson)}]}}\n";
 System.IO.File.WriteAllText(System.IO.Path.Combine(rawDir, name + ".json"), json);
