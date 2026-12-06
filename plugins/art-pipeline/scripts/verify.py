@@ -523,6 +523,8 @@ try:
     r = [gate(d)[1] for _ in range(4)]
     report(all(x.get("decision") == "block" and "not written by a human grant" in x.get("reason", "") for x in r),
            "gate: a forged approval, even committed, blocks every time and is never released")
+    rc, out, _ = run([sys.executable, REVIEW, "status"], cwd=d)
+    report("BLOCK  docs/art/approvals/powder.json" in out, "review.py status shows a forged approval as BLOCK, not PASS")
     o = after(d)
     report(not os.path.exists(os.path.join(d, "docs/art/approvals/powder.json")) and o.get("decision") == "block",
            "after: a forged approval that was committed is removed from the working tree too")

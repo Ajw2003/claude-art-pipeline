@@ -152,7 +152,7 @@ def main(argv):
                     if isinstance(k, str):
                         who.setdefault(k, set()).add(artlib.reviewer_of(r))
     for m, st, pr in res:
-        label = {"fail": "BLOCK", "timeout": "UNCHECKED", "unapproved": "UNAPPROVED"}.get(st, "PASS")
+        label = {"fail": "BLOCK", "forged": "BLOCK", "timeout": "UNCHECKED", "unapproved": "UNAPPROVED"}.get(st, "PASS")
         print("%s  %s" % (label, m) + ("  [waived]" if st == "waived" else "")
               + ("  [reviewed by %s]" % ", ".join(sorted(who.get(m.replace(" (frame sheets)", ""), ()))) if not pr and who.get(m.replace(" (frame sheets)", "")) else ""))
         for p in pr:
