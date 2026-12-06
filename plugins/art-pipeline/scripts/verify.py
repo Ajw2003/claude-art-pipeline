@@ -21,7 +21,7 @@ import time
 tempfile.tempdir = os.path.realpath(tempfile.gettempdir())   # Windows temp is a short 8.3 path; the hook records the resolved one
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "hook.py")
-RUN = os.path.join(HERE, "run.sh")
+RUN = os.path.join(HERE, "run.sh").replace("\\", "/")   # sh finds its own folder from a / in $0, so Windows paths need forward slashes
 REVIEW = os.path.join(HERE, "review.py")
 APPROVE = os.path.join(HERE, "approve.py")
 HOOKS_JSON = os.path.join(HERE, "..", "hooks", "hooks.json")
@@ -32,12 +32,14 @@ TMP = []
 SEEN_TXT = "front and side views match the concept: horns, tail and the red cloak all present"
 
 
-def report(ok, title):
+def report(ok, title, detail=""):
     global STEP, FAILURES, LAST
     STEP += 1
     LAST = title
     FAILURES += 0 if ok else 1
     print(f"{STEP:2d}. {'PASS' if ok else 'FAIL'}  {title}")
+    if detail and not ok:
+        print("      " + str(detail)[:600].replace("\n", "\n      "))
 
 
 def git_env(**extra):
@@ -193,7 +195,7 @@ def _checks():
     rc, out, _ = run(["sh", os.path.join(HERE, "overnight.sh")], env={"ART_PIPELINE_I_UNDERSTAND": ""})
     report(rc == 2 and "--dangerously-skip-permissions" in out + _, "overnight.sh refuses to start without --yes and says why")
     rc, out, _ = hook("start", d, env=dict(os.environ, PATH=os.devnull))
-    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet")
+    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet", (rc, out, _))
 
     # 3b a compact or resume start keeps the ledger; startup and clear begin fresh
     led_j = json.load(open(led)); led_j["granted"] = ["deadbeef"]; json.dump(led_j, open(led, "w"))
@@ -1215,7 +1217,7 @@ def _checks():
     write(other, "docs/art/sheets/o.png", "png")
     hook("seen", home, {"tool_input": {"file_path": os.path.join(other, "docs/art/sheets/o.png")}}, session="two")
     led_o = json.load(open(os.path.join(other, ".git/art-pipeline/two.json")))
-    report(any(x["path"].endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
+    report(any(x["path"].replace("\\", "/").endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
            "seen: a sheet opened in another registered repo is recorded in that repo's ledger")
     write(other, "art/mine.fbx", "made after the baseline")
     rc4, out4, _ = hook("gate", home, session="two")
