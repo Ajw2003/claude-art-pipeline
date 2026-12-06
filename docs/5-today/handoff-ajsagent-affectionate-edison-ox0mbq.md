@@ -6,11 +6,16 @@ The whole-repo review on branch AjsAgent/focused-edison-2jh620 (report merged in
 
 ## Where it stands
 
-Seven fixes are committed and pushed (the last two, the switch-file protection and the per-segment `git` guard, are in `hook.py`; `verify.py` passes 135 of 135). The first two: the session ledger survives `resume` and `compact` starts (`plugins/art-pipeline/scripts/hook.py`), and `approve.py grant` opens `/dev/tty` for read and write separately. `verify.py` passes 131 of 131 checks, including two new ones. `CHANGELOG.md` has a line for each.
+Every high and medium finding in the review that this session could build and test has been built; `verify.py` passes 165 of 165 and each fix has a `CHANGELOG.md` line (the log at the end of this note lists them in order). The Blender, Unity C# and `setup_bpy.sh` changes are only syntax-checked.
 
 ## The next step
 
-Follow the batch 15 commit plan in the report: the git-failure announcement and timeouts (`artlib.py` repo_info, git). The `review.py status` forged label is done. A `.gitattributes` for approval folders (review batch 15, finding 3a) is still not shipped.
+What is left is small and mostly aj's call:
+
+- LICENSE choice, the `marketplace.json` description duplicate and contact email (aj decides).
+- A `.gitattributes` for approval folders (review batch 15, finding 3a): hashing already ignores line endings, so this is only tidiness for projects that install the plugin.
+- An MCP-tool matcher beyond the README note (batch 14), `verify.py` sections that catch their own errors and use UTF-8 helpers (batch 16, 22 and 25), and the stale rest-pose JSON check (batch 21).
+- Low example and documentation findings from batches 6 to 10 (probe sampling, `+` in file names, regenerating example JSON).
 
 ## What is unverified
 
@@ -73,3 +78,5 @@ None opened.
 - frame_sheet_pages exit codes and stale page note. (verify.py: 165 checks)
 
 - Example sheets downscaled. (verify.py: 165 checks)
+
+- Handoff refreshed. (verify.py: 165 checks)
