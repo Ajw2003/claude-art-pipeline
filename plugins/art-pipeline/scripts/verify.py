@@ -227,6 +227,15 @@ try:
     rc, o = gate(d)
     report(rc == 0 and o == {}, "gate passes with record + fresh sheet + seen + pass")
 
+    # 9b a repo with no commits at session start still tracks a model committed during the session
+    dz = tempfile.mkdtemp(prefix="art-pipeline-empty-"); TMP.append(dz)
+    sh_git(dz, "init", "-q"); sh_git(dz, "config", "user.name", "t"); sh_git(dz, "config", "user.email", "t@example.com")
+    write(dz, ".art-pipeline.json", json.dumps({"production_paths": []}))
+    hook("start", dz)
+    write(dz, "art/hero.fbx", "m"); sh_git(dz, "add", "-A"); sh_git(dz, "commit", "-qm", "first")
+    rc, o = gate(dz)
+    report("art/hero.fbx" in o.get("reason", ""), "a repo with no commits at session start: a model committed in the session still reaches the Stop review")
+
     # 10 waived
     d = mkrepo(); hook("start", d); good_setup(d, verdict="waived")
     rc, o = gate(d)

@@ -27,3 +27,5 @@ None opened.
 - Top-level art folders gated, config validated, exclude entries are folders (review 7, 13, 21). (verify.py: 139 checks)
 
 - status no-ledger and UTF-8 output fixed (review 9, 14). (verify.py: 141 checks)
+
+- Empty repo start tracks first commits (review 10). (verify.py: 142 checks)

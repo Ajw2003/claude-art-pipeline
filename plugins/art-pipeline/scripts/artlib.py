@@ -69,11 +69,14 @@ def repo_info(start_dir):
     return os.path.normpath(top), os.path.normpath(gd)
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"   # git's empty tree: the "start" of a repo with no commits
+
+
 def head_sha(root):
     try:
         return git(root, "rev-parse", "HEAD").strip()
-    except RuntimeError:  # no commits yet
-        return ""
+    except RuntimeError:  # no commits yet: a start of "" would mean "unknown" and hide the session's first commits
+        return EMPTY_TREE
 
 
 def load_config(root):
@@ -145,7 +148,8 @@ def own_commit_files(root, start, began):
     history (`--first-parent`, so a branch merged in is left out), is not a merge, and, when the start time is known, was made
     after it. A fast-forward pull keeps its old commit times, so it is left out as well. `git diff start..HEAD` could not tell
     these apart, so merging main into a branch made every art file on main look like this session's."""
-    out = git(root, "log", "--first-parent", "--no-merges", "--format=" + COMMIT_MARK + "%ct", "--name-only", "%s..HEAD" % start)
+    span = "HEAD" if start == EMPTY_TREE else "%s..HEAD" % start   # a tree is not a commit: no range starts there
+    out = git(root, "log", "--first-parent", "--no-merges", "--format=" + COMMIT_MARK + "%ct", "--name-only", span)
     names, mine = set(), True
     for line in out.splitlines():
         if line.startswith(COMMIT_MARK):
