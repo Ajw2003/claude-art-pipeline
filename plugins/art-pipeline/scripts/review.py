@@ -2,7 +2,7 @@
 """review.py - write review records and show gate status. Shares artlib with the Stop gate.
 
   review.py record --model PATH --sheet PNG --verdict pass|fail|waived --seen "TEXT"
-  review.py clip --item NAME --clips C [C ...] --views top side ... --sheet PNG --verdict pass --seen "TEXT"
+  review.py clip --item NAME --clips C [C ...] --views top side ... --sheet IMAGE --verdict pass --seen "TEXT"
   review.py frames --covers CLIPFILE [...] --unity-sheet PNG --blender-sheet PNG --rest-pose JSON --verdict pass --seen "TEXT"
   review.py status
 Run from inside the repo. Stdlib only."""

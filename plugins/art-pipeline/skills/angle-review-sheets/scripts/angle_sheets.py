@@ -19,6 +19,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import subprocess
@@ -51,6 +52,8 @@ def load_config(path):
         spec = importlib.util.spec_from_file_location("agent_yaw", os.path.join(base, CFG["agent_yaw_file"]))
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        if not hasattr(mod, "AGENT_YAW"):
+            sys.exit(f"{CFG['agent_yaw_file']} defines no AGENT_YAW dictionary")
         AGENT_YAW = mod.AGENT_YAW
     CFG["_base"] = base
 
@@ -175,7 +178,14 @@ def main():
         sys.exit("ffmpeg not found on PATH: the videos cannot be made")
     os.makedirs(args.out, exist_ok=True)
     old_index = os.path.join(args.out, f"{args.character}.json")
+    kept = {}
     if os.path.exists(old_index):
+        if args.only:   # a partial run keeps the clips it does not redraw
+            try:
+                with open(old_index, encoding="utf-8") as fh:
+                    kept = {c["clip"]: c for c in json.load(fh)["clips"]}
+            except (OSError, ValueError, KeyError, TypeError):
+                kept = {}
         os.remove(old_index)   # a failed re-render must not leave the last run's index to be shown as current
     entry = CFG["characters"].get(args.character)
     if entry is None:
@@ -208,6 +218,8 @@ def main():
     for name in files:
         path = os.path.join(ANIMS, name)
         source, actions = clip_actions(path)
+        model.rotation_euler.z = base_yaw   # the last clip ended turned: measure this file against the model's own pose
+        bpy.context.view_layer.update()
         source_world, model_world = source.matrix_world.copy(), model.matrix_world.copy()
         source_origin, model_origin = source_world.to_translation(), model_world.to_translation()
         legs = ("UpperLeg.L", "LowerLeg.L")
@@ -267,7 +279,12 @@ def main():
             top_ortho = max(2 * reach * 1.12, height * 0.4)
 
             # Pass 2: draw each frame from the four angles at video size, keep a small copy for the sheet.
-            clip_dir = f"{len(index) + 1:02d}_{clip}"
+            safe = re.sub(r"[^A-Za-z0-9._-]+", "_", clip)   # a clip name can hold characters a file name cannot
+            was = re.match(r"videos/[^/]+/(\d+)_", kept[clip]["video"]) if clip in kept else None
+            number_of_clip = int(was.group(1)) if was else 1 + max(
+                [int(re.match(r"videos/[^/]+/(\d+)_", c["video"]).group(1)) for c in list(kept.values()) + index
+                 if re.match(r"videos/[^/]+/(\d+)_", c["video"])] or [0])
+            clip_dir = f"{number_of_clip:02d}_{safe}"
             video_rel = f"videos/{args.character}/{clip_dir}.mp4"
             video = start_video(os.path.join(args.out, video_rel))
             frames = []
@@ -306,6 +323,12 @@ def main():
     for name in (args.only or []):
         if name not in found:
             print(f"NOTE {args.character}: --only {name} matched no clip", flush=True)
+    redrawn = {c["clip"] for c in index}
+    index = [c for c in kept.values() if c["clip"] not in redrawn] + index   # a partial run keeps the others
+    index.sort(key=lambda c: c["video"])
+    unused = sorted(set(AGENT_YAW) - set(found))
+    if unused:
+        print(f"NOTE {args.character}: agent_yaw_file names clips no file holds: {', '.join(unused)}", flush=True)
     if SCALE_CLAMPED:
         print(f"NOTE {args.character}: scale above 5 drawn as 1 on {SCALE_CLAMPED}", flush=True)
     with open(os.path.join(args.out, f"{args.character}.json"), "w", encoding="utf-8") as fh:

@@ -57,3 +57,5 @@ None opened.
 - grant survives a bad ledger and says to commit. (verify.py: 163 checks)
 
 - verify.py isolated from user git config. (verify.py: 163 checks)
+
+- angle-review-sheets partial runs and SKILL.md commands. (verify.py: 163 checks)
