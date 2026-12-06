@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audit follow-ups: choose what happens next</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:16px;color:#1c1c1c;background:#fafafa}
+h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.8rem}
+.c{background:#fff;border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:8px 0}
+.c label{display:block;cursor:pointer}.c small{display:block;color:#555;margin:2px 0 0 26px}
+input{margin-right:8px;width:18px;height:18px;vertical-align:-3px}
+.ok{background:#eef8ee}button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #333;background:#222;color:#fff;cursor:pointer}
+pre{background:#fff;border:1px solid #ddd;padding:10px;white-space:pre-wrap;border-radius:8px}
+</style></head><body>
+<h1>Audit follow-ups: choose what happens next</h1>
+<p><b>Where things stand.</b> Pull request 21 is merged into <code>AjsAgent/standalone</code>, the repo's default branch (there is no <code>main</code>). Its failing check is fixed. A first batch of follow-ups is on branch <code>AjsAgent/audit-followups</code>, pushed but with no pull request yet. <code>verify.py</code> passed 166 of 166 locally. Tick what you want, then press Copy and paste the result back to me.</p>
+
+<h2>1. The branch already pushed</h2>
+<div class="c"><label><input type="checkbox" data-t="Open a pull request for AjsAgent/audit-followups into AjsAgent/standalone"> Open a pull request for it</label>
+<small>Covers: stale rest-pose check, verify.py tidy-ups, README note on .gitattributes, CHANGELOG line.</small></div>
+
+<h2>2. Work I can build next</h2>
+<div class="c"><label><input type="checkbox" data-t="Wrap each verify.py section so one error reports a failed check and the run continues"> Make <code>verify.py</code> carry on after an unexpected error</label>
+<small>Needs restructuring about 1,100 lines into sections. Today it stops and says where. Medium effort, low risk.</small></div>
+<div class="c"><label><input type="checkbox" data-t="Add a hooks.json matcher for MCP tools that write art"> Check MCP tools that write art</label>
+<small>Today only Bash, PowerShell and the file-edit tools are checked, so an MCP tool that writes art slips past the gate. Could cause false blocks if the matcher is too wide.</small></div>
+<div class="c"><label><input type="checkbox" data-t="Fix the low findings of review batches 6 to 10 (probe sampling, + in file names, carry-row crop cause)"> Low findings from review batches 6 to 10</label>
+<small>Probe sampling, <code>+</code> in file names, the carry-row crop cause. Small fixes, some untestable without Blender or Unity.</small></div>
+<div class="c"><label><input type="checkbox" data-t="Sort Today.md ordering and decide whether .claude/house-rules-loop.json should stay tracked"> Tidy <code>Today.md</code> and the tracked ledger file</label>
+<small>Housekeeping. If the ledger should not be tracked I would untrack it with <code>git update-index --force-remove</code>.</small></div>
+<div class="c"><label><input type="checkbox" data-t="Re-check model-build/SKILL.md wording against the code (forge and validator it describes)"> Re-check <code>model-build/SKILL.md</code> against the code</label>
+<small>The review says it describes a forge and validator the plugin does not ship.</small></div>
+
+<h2>3. Decisions only you can make</h2>
+<div class="c"><b>License</b> (the repo has none)
+<label><input type="radio" name="lic" data-t="License: MIT"> MIT</label>
+<label><input type="radio" name="lic" data-t="License: Apache-2.0"> Apache-2.0</label>
+<label><input type="radio" name="lic" data-t="License: leave unlicensed for now"> Leave it for now</label>
+<label><input type="radio" name="lic" data-t="License: other (I will say which)"> Other</label></div>
+<div class="c"><b>Windows CI job</b> (CRLF and terminal behaviour are only simulated today)
+<label><input type="radio" name="win" data-t="Add a windows-latest job to CI"> Add a <code>windows-latest</code> job</label>
+<label><input type="radio" name="win" data-t="Do not add a Windows CI job"> Not now</label></div>
+<div class="c"><b>marketplace.json</b> (duplicated description and the contact email)
+<label><input type="radio" name="mp" data-t="marketplace.json: remove the duplicate description, I will give the contact email"> Dedupe the description; I will give the email</label>
+<label><input type="radio" name="mp" data-t="marketplace.json: leave as is"> Leave as is</label></div>
+
+<h2>4. Needs a real Blender or Unity run</h2>
+<div class="c ok"><small style="margin:0">These were edited and syntax-checked only, so I cannot test them here: <code>angle_sheets.py</code>, <code>blender_frame_sheets.py</code>, <code>unity_frame_sheets.cs</code> and <code>.sh</code>, <code>render_views.py</code>, <code>setup_bpy.sh</code>. Run each once on a machine with Blender 4.2 to 4.5 or Unity 6 before trusting them.</small></div>
+
+<p><button id="b">Copy my choices</button></p>
+<pre id="o">Nothing chosen yet.</pre>
+<script>
+const o=document.getElementById('o');
+function s(){const l=[...document.querySelectorAll('input:checked')].map(i=>'- '+i.dataset.t);o.textContent=l.length?'My choices:\n'+l.join('\n'):'Nothing chosen yet.'}
+document.addEventListener('change',s);
+document.getElementById('b').onclick=async()=>{try{await navigator.clipboard.writeText(o.textContent);b.textContent='Copied'}catch(e){b.textContent='Select the text below and copy it'}};
+</script></body></html>
