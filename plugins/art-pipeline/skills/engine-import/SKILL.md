@@ -30,7 +30,7 @@ One `AssetPostprocessor` per model folder. The seven rules:
    cannot quietly undo a setting.
 2. **Rig type per model kind**, chosen in `OnPreprocessModel` from the asset path: Humanoid with an
    explicit bone map (engine bone name to your bone name, the same map the forge uses, checked by a
-   test) for people, Generic with a named root bone for creatures, no animation for props. A
+   test) for people, Generic with a named root bone for creatures (set `rootMotionBoneName` in the template where marked), no animation for props. A
    Humanoid avatar needs the rest pose recorded: capture it in `OnPostprocessModel` and reimport
    once (a second pass finds it and returns, so no loop). A clip file can copy the avatar of its
    model so both share one rest pose.
@@ -85,6 +85,7 @@ public class <Name>ModelImporter : AssetPostprocessor
         m.animationType = kind == Kind.Humanoid ? ModelImporterAnimationType.Human : ModelImporterAnimationType.Generic;
         m.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
         if (kind == Kind.Humanoid) m.humanDescription = WithBoneMap(m.humanDescription);   // <BoneMap> rows
+        // creatures (Generic): m.rootMotionBoneName = "<RootBone>";
     }
     void OnPreprocessAnimation() {
         if (KindOf(assetPath) is not Kind kind || kind == Kind.Prop) return;   // only the model folder this postprocessor owns
@@ -107,7 +108,7 @@ public class <Name>ModelImporter : AssetPostprocessor
         ((TextureImporter)assetImporter).sRGBTexture = !new[] { "_MetallicGloss", "_Mask" }.Any(Path.GetFileNameWithoutExtension(assetPath).EndsWith);
     }
     public override uint GetVersion() => 1;            // bump when a rule changes
-    public override int GetPostprocessOrder() => 100;  // after the render pipeline's own material step
+    public override int GetPostprocessOrder() => 100;  // after the render pipeline's own material step (check against your URP version)
     // WithBoneMap(...) and LoopsIn(...) read the shared bone map and ManifestPath; omitted here.
 }
 ```

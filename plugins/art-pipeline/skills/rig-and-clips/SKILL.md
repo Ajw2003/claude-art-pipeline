@@ -53,7 +53,12 @@ Clips are built by code on one shared reference skeleton, so one clip retargets 
   not slide; in place, no root motion, when the engine moves the body;
 - foot IK to the floor while grounded; events (footstep, hit, release) at normalized times;
 - export per family (base, weapon, signature) as animation-only FBX; re-import to verify every take
-  and frame count; write a manifest with loop flags, events and metrics.
+  and frame count; write a manifest (shape below) with loop flags, events and metrics.
+
+The manifest is JSON the engine importer reads: `{"fbx": [{"file": "<path of the FBX>", "clips": [{"clip":
+"<take name>", "loop": true, "length": 1.2, "events": [{"fn": "<Method>", "t": 0.5, "arg": "<param>"}]}]}]}`.
+`file`, `clips[].clip` and `loop` are required (the engine-import template reads exactly those); the rest is
+optional. Times in `events` are normalised (0 to 1).
 
 Clip notes:
 

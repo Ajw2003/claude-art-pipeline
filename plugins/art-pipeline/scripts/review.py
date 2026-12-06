@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """review.py - write review records and show gate status. Shares artlib with the Stop gate.
 
-  review.py record --model PATH --sheet PNG --verdict pass|fail|waived --seen "TEXT"
+  review.py record --model PATH --sheet PNG --verdict pass|fail|waived --seen "TEXT"   (every command also takes --seen-file PATH instead of --seen)
   review.py clip --item NAME --clips C [C ...] --views top side ... --sheet IMAGE --verdict pass --seen "TEXT"
   review.py frames --covers CLIPFILE [...] --unity-sheet PNG --blender-sheet PNG --rest-pose JSON --verdict pass --seen "TEXT"
   review.py status
@@ -30,7 +30,8 @@ def main(argv):
     r.add_argument("--model", required=True)
     r.add_argument("--sheet", required=True)
     r.add_argument("--verdict", required=True, choices=["pass", "fail", "waived"])
-    r.add_argument("--seen", required=True)
+    r.add_argument("--seen", default=None, help="what was seen, as text (or use --seen-file)")
+    r.add_argument("--seen-file", default=None, help="a text file holding what was seen")
     r.add_argument("--reviewer", default=None, help="name of the separate reviewer agent that judged the sheet")
     c = sub.add_parser("clip", help="record a review of an animation clip (needed before a movie or "
                                      "export when the project sets clip_review_views)")
@@ -39,7 +40,8 @@ def main(argv):
     c.add_argument("--views", nargs="+", required=True, help="the views the sheet shows, e.g. top side front")
     c.add_argument("--sheet", required=True)
     c.add_argument("--verdict", required=True, choices=["pass", "fail", "waived"])
-    c.add_argument("--seen", required=True)
+    c.add_argument("--seen", default=None, help="what was seen, as text (or use --seen-file)")
+    c.add_argument("--seen-file", default=None, help="a text file holding what was seen")
     c.add_argument("--reviewer", default=None, help="name of the separate reviewer agent that judged the sheet")
     f = sub.add_parser("frames", help="record a look at a clip file's frame sheets, Unity and Blender (needed at the "
                                        "stop for every changed clip file, controller or clip import setting)")
@@ -49,10 +51,22 @@ def main(argv):
     f.add_argument("--rest-pose", required=True, help="the <name>_rest.json blender_frame_sheets.py wrote")
     f.add_argument("--rest-ok", default="", help="why a rest-pose mismatch it reports does no harm")
     f.add_argument("--verdict", required=True, choices=["pass", "fail"])
-    f.add_argument("--seen", required=True)
+    f.add_argument("--seen", default=None, help="what was seen, as text (or use --seen-file)")
+    f.add_argument("--seen-file", default=None, help="a text file holding what was seen")
     f.add_argument("--reviewer", default=None, help="name of the separate reviewer agent that judged the sheets")
     sub.add_parser("status")
     a = ap.parse_args(argv[1:])
+    if a.cmd != "status":
+        if (a.seen is None) == (a.seen_file is None):
+            print("review.py: give exactly one of --seen TEXT or --seen-file PATH; no record written", file=sys.stderr)
+            return 1
+        if a.seen_file is not None:   # a file keeps quotes, backticks and $ in the reviewer's words intact
+            try:
+                with open(a.seen_file, encoding="utf-8-sig") as fh:
+                    a.seen = fh.read().strip()
+            except OSError as e:
+                print("review.py: cannot read --seen-file %s (%s); no record written" % (a.seen_file, e), file=sys.stderr)
+                return 1
     if a.cmd != "status" and a.reviewer is not None and not a.reviewer.strip():
         print("review.py: --reviewer must be a non-empty name (got an empty or blank one); no record written",
               file=sys.stderr)

@@ -1129,6 +1129,20 @@ try:
     report(rc_r == 0 and rc == 0 and o == {}, "reviewer record passes the gate with no Read of the sheet")
 
     d = mkrepo(); hook("start", d, session="rv")
+    now = time.time()
+    write(d, "art/hero.fbx", "m", mtime=now - 100)
+    write(d, "docs/art/sheets/hero.png", "png", mtime=now - 50)
+    sf = write(d, "seen.txt", "front and side match the concept; the \"red\" cloak, `horns` and $tail are all present")
+    rc_sf, _, err_sf = run([sys.executable, REVIEW, "record", "--model", "art/hero.fbx", "--sheet", "docs/art/sheets/hero.png",
+                            "--reviewer", "art-reviewer", "--verdict", "pass", "--seen-file", sf], cwd=d)
+    recs = glob.glob(os.path.join(d, "**", "*.review.json"), recursive=True)
+    rc_both, _, err_both = run([sys.executable, REVIEW, "record", "--model", "art/hero.fbx", "--sheet", "docs/art/sheets/hero.png",
+                                "--verdict", "pass", "--seen", SEEN_TXT, "--seen-file", sf], cwd=d)
+    report(rc_sf == 0 and len(recs) == 1 and "`horns` and $tail" in open(recs[0], encoding="utf-8").read()
+           and rc_both != 0 and "exactly one" in err_both,
+           "review.py --seen-file keeps quotes, backticks and $ intact; giving both --seen and --seen-file is refused")
+
+    d = mkrepo(); hook("start", d, session="rv")
     rc_r, err_r, sheet = reviewer_record(d)
     write(d, "docs/art/sheets/hero.png", "changed png", mtime=time.time() - 10)
     rc, o = rv_gate(d)

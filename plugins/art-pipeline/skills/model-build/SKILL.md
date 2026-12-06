@@ -32,7 +32,7 @@ shrunk to pass.
 
 ## Steps
 
-1. **Set up Blender as a Python module**: `sh scripts/setup_bpy.sh` (from this skill's folder).
+1. **Set up Blender as a Python module**: `sh "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/setup_bpy.sh"`.
    It finds a Python that matches a `bpy` wheel and installs it with Pillow. Cycles on CPU only:
    EEVEE and Workbench abort without a GPU. `references/tooling.md` has the rest.
 2. **Build by blueprint, never by hand-edit.** Fix the generator, not its output, so a rebuild

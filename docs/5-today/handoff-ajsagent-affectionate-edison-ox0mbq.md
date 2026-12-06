@@ -65,3 +65,5 @@ None opened.
 - Batch 18 skill pages and frame-sheet script checks. (verify.py: 163 checks)
 
 - Frame sheets carry a camera fingerprint. (verify.py: 164 checks)
+
+- review.py --seen-file and reviewer-agent page. (verify.py: 165 checks)

@@ -39,16 +39,24 @@ it yourself, because the human approved those words.
 ## 3. Record it
 
 The main session records the verdict with `--reviewer`, copying the reviewer's words unchanged. Use
-`--verdict pass` only when the reviewer's last line is `VERDICT: pass`; otherwise record `--verdict fail`
-(a fail record still shows the work was looked at, and the gate stays closed until a new reviewer passes it):
+`--verdict pass` only when the reviewer's last line is `VERDICT: pass` and no line says `NOT SEEN`; otherwise
+record `--verdict fail` (a fail record still shows the work was looked at, and the gate stays closed until a
+new reviewer passes it).
+
+Write the reviewer's paragraph to a file first (a single-quoted heredoc keeps its quotes, backticks and `$`
+intact) and pass it with `--seen-file`, never inside double quotes. The reviewer name is the agent type you
+spawned, `art-pipeline:art-reviewer`. If that agent type is missing, say so and ask the human; do not review inline.
 
 ```bash
+cat > "<scratch>/seen.txt" <<'SEEN'
+<the reviewer's paragraph, word for word>
+SEEN
 python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" record --model <model path> --sheet <sheet.png> \
-    --reviewer <reviewer name> --verdict pass --seen "<the reviewer's paragraph>"
+    --reviewer art-pipeline:art-reviewer --verdict pass --seen-file "<scratch>/seen.txt"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" clip --item <name> --clips <clips> --views top side \
-    --sheet <sheet.png> --reviewer <reviewer name> --verdict pass --seen "<the reviewer's paragraph>"
+    --sheet <sheet.png> --reviewer art-pipeline:art-reviewer --verdict pass --seen-file "<scratch>/seen.txt"
 python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" frames --covers <clip files> --unity-sheet <png> \
-    --blender-sheet <png> --rest-pose <json> --reviewer <reviewer name> --verdict pass --seen "<the reviewer's paragraph>"
+    --blender-sheet <png> --rest-pose <json> --reviewer art-pipeline:art-reviewer --verdict pass --seen-file "<scratch>/seen.txt"
 ```
 
 ## 4. When it fails
@@ -58,6 +66,6 @@ The main session must not edit the reviewer's verdict or its `seen` text.
 
 ## Trust
 
-`--reviewer` is a claim the Stop gate cannot prove. The record stores the reviewer's name and the
+`--reviewer` is a claim the Stop gate cannot prove. Any non-empty name skips the check that the sheet was opened in this session, so the check is only as strong as the main session's honesty. The record stores the reviewer's name and the
 hash of each sheet, so the verdict is tied to one exact image, and `review.py status` shows who
 reviewed it.
