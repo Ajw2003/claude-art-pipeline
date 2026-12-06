@@ -19,6 +19,7 @@ VIDEO_EXT = (".mp4", ".webm")
 MAX_BLOCKS = 3
 DOC_PATHS = ["docs/**", "**/*.json"]
 DOC_TIMEOUT = 60
+GIT_TIMEOUT = 20   # a hung git must not outlast the hook that called it
 # Anything that makes art: meshes, clips, audio, textures, sprites, VFX, shaders, materials, UI art.
 # Basename globs match the file name, globs with a slash the whole path.
 DEFAULT_PRODUCTION = DEFAULT_GLOBS + [
@@ -45,20 +46,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def git(cwd, *args):
-    p = subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=cwd,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        p = subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=cwd,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("git %s took longer than %d s" % (" ".join(args), GIT_TIMEOUT))
     if p.returncode != 0:
         raise RuntimeError("git %s failed: %s" % (" ".join(args), p.stderr.decode("utf-8", "replace").strip()))
     return p.stdout.decode("utf-8", "replace")
 
 
 def repo_info(start_dir):
-    """(toplevel, absolute git dir) or None when start_dir is not in a git repo."""
+    """(toplevel, absolute git dir) or None when start_dir is not in a git repo. Any other failure (git
+    missing, a refused repo such as dubious ownership, a hang) raises, so the hook announces it."""
     try:
         top = git(start_dir, "rev-parse", "--show-toplevel").strip()
         gd = git(start_dir, "rev-parse", "--absolute-git-dir").strip()
-    except (RuntimeError, OSError):
-        return None
+    except RuntimeError as exc:
+        if "not a git repository" in str(exc):
+            return None
+        raise
     return os.path.normpath(top), os.path.normpath(gd)
 
 

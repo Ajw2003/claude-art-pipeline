@@ -10,6 +10,7 @@
 - Fixed (review finding, fifth priority): a working directory that is a symlink to the repo no longer skips the file-tool protections. `hook.py` now resolves the written path and the repo root with `os.path.realpath` before comparing. New check (133 checks).
 - Fixed (review finding, sixth priority): approvals and specs no longer read as forged or changed on a checkout that rewrites line endings to CRLF (Windows `core.autocrlf`). `artlib.py` now compares hashes with CRLF read as LF (`sha_text`, `same_text`) in `human_granted` and the spec check. New check (134 checks). Not done: shipping a `.gitattributes` for the approval folders.
 - Fixed (review finding, seventh priority): `review.py status` printed a forged approval as PASS; it now prints BLOCK, as the Stop gate does. New check (135 checks).
+- Fixed (review finding 6): when git is missing, hangs or refuses a repo, the plugin now says so instead of quietly switching itself off; only "not a git repository" stays silent. Every git call times out after 20 s (`artlib.GIT_TIMEOUT`). New check (136 checks).
 
 ## 0.11.3 - 2026-12-01
 

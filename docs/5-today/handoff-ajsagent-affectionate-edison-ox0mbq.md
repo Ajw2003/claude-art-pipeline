@@ -21,3 +21,5 @@ Follow the batch 15 commit plan in the report: the git-failure announcement and 
 ## Issue numbers
 
 None opened.
+
+- Git failures are announced, with a 20 s timeout (review 6). (verify.py: 136 checks)

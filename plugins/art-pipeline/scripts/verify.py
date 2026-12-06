@@ -153,6 +153,8 @@ try:
     rc, out, _ = hook("start", nogit)
     rc2, out2, _ = hook("gate", nogit)
     report(rc == 0 and out == "" and rc2 == 0 and out2 == "", "start and gate outside a git repo: nothing")
+    rc, out, _ = hook("start", d, env=dict(os.environ, PATH=os.devnull))
+    report(rc == 0 and "internal error" in out and "git" in out, "start with git unusable announces it instead of going quiet")
 
     # 3b a compact or resume start keeps the ledger; startup and clear begin fresh
     led_j = json.load(open(led)); led_j["granted"] = ["deadbeef"]; json.dump(led_j, open(led, "w"))
