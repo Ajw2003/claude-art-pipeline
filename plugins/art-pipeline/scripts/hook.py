@@ -178,10 +178,10 @@ def deny(reason):
     return 0
 
 
-SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
+SETTINGS = (".claude/settings.json", ".claude/settings.local.json", ".claude/" + artlib.MODE_FILE)   # the switch file turns the approval gate off
 # what a Bash command may not name unless it is a git command: the human's files and the ledger
 BASH_GUARDED = r"\.art-pipeline\.json|\.claude/settings(\.local)?\.json|\.git/art-pipeline|git-dir\)?[\"']?/art-pipeline" \
-    r"|\.claude/art-pipeline"
+    r"|\.claude/art-pipeline|" + re.escape(artlib.MODE_FILE)
 
 
 def _protected(cfg, rel):

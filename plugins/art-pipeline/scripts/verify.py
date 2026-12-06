@@ -476,6 +476,11 @@ try:
               ("Write", ".claude/settings.json"), ("Write", ".claude/settings.local.json"),
               ("Write", ".git/art-pipeline/s1.json")))
     report(ok, "pre: Write/Edit cannot touch approvals, the config, plugin settings or the ledger")
+    sw = ".claude/" + hm.artlib.MODE_FILE
+    write(d, "models/hero.fbx", "m")
+    report(pre(d, "Write", {"file_path": os.path.join(d, sw)})[0] == "deny"
+           and pre(d, "Bash", {"command": "echo '{\"unattended\":\"on\"}' > " + sw})[0] == "deny",
+           "pre: neither Write nor Bash can create the switch file that turns the approval gate off")
     rc, _, err = run([sys.executable, APPROVE, "grant", "powder"], cwd=d)
     report(rc == 1 and "real terminal" in err, "approve.py grant refuses without a real terminal")
     if os.name != "nt":
