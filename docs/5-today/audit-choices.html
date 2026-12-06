@@ -43,7 +43,9 @@ pre{background:#fff;border:1px solid #ddd;padding:10px;white-space:pre-wrap;bord
 <label><input type="radio" name="mp" data-t="marketplace.json: leave as is"> Leave as is</label></div>
 
 <h2>4. Needs a real Blender or Unity run</h2>
-<div class="c ok"><small style="margin:0">These were edited and syntax-checked only, so I cannot test them here: <code>angle_sheets.py</code>, <code>blender_frame_sheets.py</code>, <code>unity_frame_sheets.cs</code> and <code>.sh</code>, <code>render_views.py</code>, <code>setup_bpy.sh</code>. Run each once on a machine with Blender 4.2 to 4.5 or Unity 6 before trusting them.</small></div>
+<div class="c"><label><input type="checkbox" data-t="Install Blender as a Python module (bpy 5.3.0, about 430 MB) in this session and run the Blender scripts once: angle_sheets.py, blender_frame_sheets.py, render_views.py, setup_bpy.sh"> Run the Blender scripts here</label>
+<small>I checked: there is no Blender or Unity program in this session, but <code>pip download bpy</code> fetched the 5.3.0 wheel, which fits the pinned range. So the Blender scripts can be run here.</small></div>
+<div class="c ok"><small style="margin:0">Unity cannot be run here: it needs the Unity Editor and a licence, and neither is installed. <code>unity_frame_sheets.cs</code> and <code>.sh</code> stay untested until someone runs them on a machine with Unity 6.</small></div>
 
 <p><button id="b">Copy my choices</button></p>
 <pre id="o">Nothing chosen yet.</pre>
