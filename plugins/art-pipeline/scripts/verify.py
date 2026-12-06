@@ -154,6 +154,14 @@ try:
     rc2, out2, _ = hook("gate", nogit)
     report(rc == 0 and out == "" and rc2 == 0 and out2 == "", "start and gate outside a git repo: nothing")
 
+    # 3b a compact or resume start keeps the ledger; startup and clear begin fresh
+    led_j = json.load(open(led)); led_j["granted"] = ["deadbeef"]; json.dump(led_j, open(led, "w"))
+    hook("start", d, {"source": "compact"})
+    kept = json.load(open(led))["granted"] == ["deadbeef"]
+    hook("start", d, {"source": "clear"})
+    report(kept and json.load(open(led))["granted"] == [],
+           "start with source compact keeps the ledger (grant survives); source clear resets it")
+
     # 4 seen
     see(d, os.path.join(d, "a", "..", "x.png"))
     see(d, os.path.join(d, "Foo.cs"))

@@ -67,8 +67,13 @@ def event_start():
     root, gitdir = info
     cfg = artlib.load_config(root)
     path = artlib.ledger_path(gitdir, p.get("session_id"))
-    # art already changed when the session starts is the person's, never undone by this session
-    artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), artlib.changed_art(root, cfg)))
+    # resume and compact are the same session carrying on: wiping its ledger would lose an uncommitted
+    # approval and forget which models the session already made
+    if p.get("source") in ("resume", "compact") and os.path.exists(path):
+        pass
+    else:
+        # art already changed when the session starts is the person's, never undone by this session
+        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), artlib.changed_art(root, cfg)))
     if artlib.unattended(root):
         emit({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
               "art-pipeline: UNATTENDED run (ART_PIPELINE=unattended). Nobody is there to approve or answer, so "
