@@ -82,7 +82,9 @@ def event_start():
         # leave the session armed (the enriched ledger below replaces it when the scan finishes)
         artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root)))
         # art already changed when the session starts is the person's, never undone by this session
-        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), artlib.changed_art(root, cfg)))
+        dirty = artlib.changed_art(root, cfg)
+        artlib.save_ledger(path, artlib.new_ledger(artlib.head_sha(root), dirty))
+        save_baseline(root, gitdir, p.get("session_id"), dirty)
     if artlib.unattended(root):
         emit({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
               "art-pipeline: UNATTENDED run (ART_PIPELINE=unattended). Nobody is there to approve or answer, so "
@@ -406,12 +408,37 @@ def pre_failed(detail):
     return 0
 
 
-def quarantine(root, gitdir, start, rel, stamp):
+BASELINE_MAX = 200 * 1024 * 1024   # bigger files are not copied; they fall back to the HEAD version
+
+
+def baseline_dir(gitdir, sid):
+    return os.path.join(gitdir, "art-pipeline", "baseline", re.sub(r"[^\w.-]", "_", str(sid or "none")))
+
+
+def save_baseline(root, gitdir, sid, dirty):
+    """Copies the art that is already uncommitted when the session starts, so undoing a later change
+    puts back the person's version, not the last commit."""
+    for rel in dirty:
+        src = os.path.join(root, rel)
+        try:
+            if os.path.isfile(src) and os.path.getsize(src) <= BASELINE_MAX:
+                dst = os.path.join(baseline_dir(gitdir, sid), rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+        except OSError:
+            pass
+
+
+def quarantine(root, gitdir, start, rel, stamp, sid=None):
     """Copies rel aside, then puts it back as it was when the session started (or removes it)."""
     src = os.path.join(root, rel)
+    base = os.path.join(baseline_dir(gitdir, sid), rel)
     dst = os.path.join(gitdir, "art-pipeline", "quarantine", stamp, rel)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copy2(src, dst)
+    if os.path.isfile(base):   # already uncommitted at session start: put back that version
+        shutil.copy2(base, src)
+        return dst
     old = subprocess.run(["git", "show", "%s:%s" % (start, rel)], cwd=root, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE) if start else None
     if old is None or old.returncode != 0:  # new this session: nothing to put back
@@ -457,7 +484,7 @@ def after_repo(root, gitdir, p):
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         rel = "%s/%s" % (cfg["approval_dir"].strip("/"), f)
         if f.endswith(".json") and not artlib.human_granted(root, led, rel):
-            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp), "no human grant wrote it"))
+            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp, p.get("session_id")), "no human grant wrote it"))
     t0 = led.get("t0") or 0
     foreign, _bad = artlib.foreign_claims(gitdir, p.get("session_id"), led)
     outputs = {}
@@ -471,7 +498,7 @@ def after_repo(root, gitdir, p):
                 for rec, it in good:
                     outputs.setdefault(artlib.budget_key(rec, it), (rec, it, rel))
         else:
-            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp), "no approved item covers it"))
+            undone.append((rel, quarantine(root, gitdir, led["start"], rel, stamp, p.get("session_id")), "no approved item covers it"))
     if outputs and not led.get("counted"):
         for rec, it, rel in outputs.values():  # a tool missing from producer_commands still spends the budget
             artlib.charge(led, rec, it, "a command that changed %s" % rel)

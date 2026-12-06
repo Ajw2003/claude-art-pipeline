@@ -522,6 +522,12 @@ try:
     dec, why, o = bash(d, "echo v2 > Assets/Models/old.fbx", session="s3")
     report(o.get("decision") == "block" and open(os.path.join(d, "Assets/Models/old.fbx")).read() == "v1",
            "after: a changed tracked art file is put back to how it was at session start")
+    write(d, "Assets/Models/old.fbx", "mine, uncommitted")
+    hook("start", d, session="s4"); look(d, session="s4")
+    dec, why, o = bash(d, "echo v3 > Assets/Models/old.fbx", session="s4")
+    report(o.get("decision") == "block" and open(os.path.join(d, "Assets/Models/old.fbx")).read().strip() == "mine, uncommitted",
+           "after: undoing a change puts back the uncommitted version the person had at session start, not HEAD")
+    sh_git(d, "checkout", "--", "Assets/Models/old.fbx")
 
     for cmd in ("echo '{}' > docs/art/approvals/powder.json", "sed -i s/2/9/ .art-pipeline.json",
                 "python approve.py grant powder", "echo x > .claude/settings.json",

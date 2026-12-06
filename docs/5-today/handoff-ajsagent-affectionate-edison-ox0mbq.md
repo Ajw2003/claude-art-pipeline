@@ -49,3 +49,5 @@ None opened.
 - Approval question must match approve.py exactly; overnight.sh asks for --yes; start saves a bare ledger first. (verify.py: 160 checks)
 
 - Docs batch from review committed. (verify.py: 160 checks)
+
+- Quarantine restores the session-start baseline. (verify.py: 161 checks)

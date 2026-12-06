@@ -24,6 +24,7 @@
 - Fixed (review findings 11, 12): a burst of Reads recorded at the same moment are all kept (a lock file around the ledger update, stale locks taken over after 10 s, a rename retry for Windows); a producer such as Blender run inside `bash -c`, `sh -c`, `eval`, `find -exec` or `xargs` is refused like a bare one (`find`, `sed` and `awk` only count as read-only without `-exec`, `-i` or `system(`). Two new checks (158 checks). Windows rename retry is read from code, not run.
 - Fixed (review findings 16, 17, 22): the approval question must be exactly the text and options `approve.py check` prints (the agent cannot reword what the human sees); `overnight.sh` refuses to start without `--yes` or `ART_PIPELINE_I_UNDERSTAND=1`, says it turns permission prompts off, and checks `claude` is on PATH; session start saves a bare ledger before scanning dirty art, so a slow scan that is killed still leaves the session armed. Two new checks (160 checks). Not done from the review: findings 18, 19, 23 and 24 of batch 15.
 - Documentation fixes from the whole-repo review: README status, needs, config table and review-gate wording; CHANGELOG structure; Today, handoff, NEXT-SESSION and Decisions refreshed; proposal page banner; example paths anonymised; .pyc files untracked.
+- Undoing art a command made without approval now puts back the version the person had uncommitted when the session started, not the last commit (review batch 15 finding 18).
 
 ## 0.11.3 - 2026-12-01
 
