@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Started a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (one file per batch under `parts/`, plus `report.md`); batches 1 to 13 of 24 are written, the plugin and root files are still being reviewed. No code or plugin behaviour changed.
+- Added a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (`report.md`, with one file per batch under `parts/`). All 24 batches are reviewed; it proposes fixes and changes nothing in the plugin.
 
 ## 0.11.3 - 2026-12-01
 

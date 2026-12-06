@@ -2,7 +2,7 @@
 
 ## 2026-12-06
 
-- Whole-repo review (the house-rules review command in codebase mode, Sonnet, high effort) is under way: 24 batches, one reviewer at a time, findings saved per batch in `docs/qa/review-claude-art-pipeline-2026-12-06/parts/`. Batches 1 to 13 (the `.claude`, `.claude-plugin`, `.github` and `docs` units) are done; batch 14 (first plugin batch) was running when this note was written. Nothing was fixed; the report only proposes changes. Biggest findings so far: CI never installs numpy and Pillow (`.github/workflows/verify.yml:11`), the example probe values in `docs/examples/anim-frame-sheets/raw/` are identical across clips, and this file and the handoff note are out of date against 0.11.3. Unverified: causes the reviewers inferred without reading the generator.
+- Whole-repo review finished (the house-rules review command in codebase mode, Sonnet, high effort): all 24 batches, report at `docs/qa/review-claude-art-pipeline-2026-12-06/report.md` (22 high, 104 medium, 110 low finding bullets). Nothing was fixed; the report only proposes changes. Biggest findings: the art gate's ledger is wiped on compaction or resume (`hook.py:62-71`), `approve.py grant` never works on Linux or macOS (`approve.py:91`), the agent can switch the approval gate off by writing a settings file, CI never installs numpy and Pillow, and several checks pass when nothing was checked. Unverified: anything needing Unity or Windows, and causes the reviewers inferred without reading the generator.
 
 ## 2026-11-25
 
