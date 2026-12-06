@@ -478,6 +478,25 @@ try:
     report(ok, "pre: Write/Edit cannot touch approvals, the config, plugin settings or the ledger")
     rc, _, err = run([sys.executable, APPROVE, "grant", "powder"], cwd=d)
     report(rc == 1 and "real terminal" in err, "approve.py grant refuses without a real terminal")
+    if os.name != "nt":
+        import pty
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)   # item() writes into the outer d
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(d); os.execv(sys.executable, [sys.executable, APPROVE, "grant", "powder"])
+        time.sleep(1.5); os.write(fd, b"powder\n"); time.sleep(1.0)
+        txt = b""
+        try:
+            while True:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                txt += chunk
+        except OSError:
+            pass
+        os.waitpid(pid, 0)
+        report(b"Approved:" in txt, "approve.py grant approves when the id is typed at a real terminal")
+        d = d_keep
     rc, o = gate(d)
     report("- Assets/Anim/musk0.anim\n" not in o.get("reason", "") + "\n",  # its frame-sheet line is a later test's
            "gate: art covered by an approval passes")

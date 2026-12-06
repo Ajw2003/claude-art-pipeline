@@ -87,8 +87,8 @@ def main(argv):
         print(json.dumps(question(root, cfg, sid, spec), indent=2))
         return 0
     # grant: a person at a real terminal types the id back
-    try:
-        tty = open("/dev/tty", "r+") if os.name != "nt" else None
+    try:   # "r+" is refused on a tty device on Linux and macOS, so read and write are opened separately
+        tty = (open("/dev/tty", "r"), open("/dev/tty", "w")) if os.name != "nt" else None
     except OSError:
         tty = None
     if not sys.stdin.isatty() or (os.name != "nt" and tty is None):
@@ -98,7 +98,7 @@ def main(argv):
         print("The review sheet is missing or out of date: run approve.py check %s first, then open it." % sid)
         return 1
     print(question(root, cfg, sid, spec)["questions"][0]["question"])
-    out, inp = (tty, tty) if tty else (sys.stdout, sys.stdin)
+    inp, out = tty if tty else (sys.stdin, sys.stdout)
     out.write("\nOpen the review sheet first. Type the spec id (%s) to approve it, anything else to refuse: " % sid)
     out.flush()
     if inp.readline().strip() != sid:
