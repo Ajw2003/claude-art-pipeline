@@ -469,6 +469,8 @@ try:
         if r[0] != "deny":
             break
     gitok = pre(d, "Bash", {"command": "git add docs/art/approvals/powder.json"})[0] is None
+    gitok = gitok and pre(d, "Bash", {"command": "cd %s && git add docs/art/approvals/powder.json" % d})[0] is None
+    gitok = gitok and pre(d, "Bash", {"command": "git status && echo {} > .art-pipeline.json"})[0] == "deny"
     report(r[0] == "deny" and gitok,
            "pre: Bash cannot touch approvals, the config, plugin settings or the ledger, or disable plugins; git can commit")
     ok = all(pre(d, t, {"file_path": os.path.join(d, f)})[0] == "deny" for t, f in
