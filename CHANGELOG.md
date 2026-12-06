@@ -35,6 +35,7 @@
 - review.py takes --seen-file so a reviewer's quotes, backticks and $ survive recording; reviewer-agent SKILL.md uses it, names the reviewer agent type, treats any NOT SEEN line as a fail, says what to do when the agent type is missing, and states the trust limit. rig-and-clips SKILL.md defines the clip manifest shape; engine-import template notes the root bone and URP order check; model-build setup path rooted (review batch 18 14, batch 20 13-16).
 - verify.py: stale-file checks wait for the file system clock instead of a 20 ms sleep, and the gate helper raises when the gate hit an internal error so an absence-only check cannot pass on a failed-open gate. render_views.py: positive-number options and clearer light variable names (UNTESTED under Blender) (review batch 16 21, 24; batch 20 17).
 - frame_sheet_pages.py exits 2 when it could not run (exit 1 stays for a failed comparison) and notes older compare pages left from an earlier run; frame-sheet-compare SKILL.md documents both and the pivot-at-the-feet precondition (review batch 19 15, 16, 19).
+- model-build example review sheets downscaled from 3544 px to 1772 px wide (5.7 MB to 1.7 MB); the full-size originals stay in git history (review batch 19 finding 22).
 
 ## 0.11.3 - 2026-12-01
 

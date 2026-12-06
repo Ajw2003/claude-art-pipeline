@@ -71,3 +71,5 @@ None opened.
 - verify.py timing and fail-open guards. (verify.py: 165 checks)
 
 - frame_sheet_pages exit codes and stale page note. (verify.py: 165 checks)
+
+- Example sheets downscaled. (verify.py: 165 checks)
