@@ -1,5 +1,7 @@
 # Next session: restructure art-pipeline (aj's direction, 2026-11-24)
 
+Status (2026-12-06): done in 0.11.0 and 0.11.3. The split into skills and the reviewer agent are built; the decisions are in `docs/6-decisions/Decisions.md`, the day-by-day record in `docs/5-today/Today.md`. This page is history only; nothing below is still to do.
+
 aj asked that the next session picking up art-pipeline changes do these two things:
 
 1. **Split it into separate skills.** The parts are not inherently linked. Today one `art-pipeline` skill
@@ -12,7 +14,4 @@ aj asked that the next session picking up art-pipeline changes do these two thin
    a separate reviewer agent with fresh context, as the house-rules design loop will soon do, so the
    verdict is unbiased and judged against stated objectives, not by the agent that made the art.
 
-Before starting, ask aj how to cut the skills; don't settle that alone.
-
-Known state: `verify.py` fails 16 older checks on aj's Windows machine; they fail on an untouched
-`AjsAgent/standalone` too, so they come from the environment.
+(History: aj approved the cut on 2026-11-24, see `docs/6-decisions/Decisions.md`.)

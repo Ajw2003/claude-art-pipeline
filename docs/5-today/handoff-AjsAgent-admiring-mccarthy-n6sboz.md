@@ -1,5 +1,7 @@
 # Handoff: AjsAgent/admiring-mccarthy-n6sboz
 
+Superseded 2026-12-01 by 0.11.3 (and 2026-12-06 by `docs/5-today/handoff-ajsagent-affectionate-edison-ox0mbq.md`): history only. The counts, the open questions and the "not spawned" notes below were true on 2026-11-24 and are not kept up to date.
+
 ## What the work is for
 Split the `art-pipeline` skill into separate skills that each work alone, and make every review a fresh-context reviewer agent's verdict. The direction is in `docs/NEXT-SESSION.md`. aj approved the plan with: A keep `art-pipeline` as a front door, B a `--reviewer` flag, C `engine-import` as a generalised pattern.
 

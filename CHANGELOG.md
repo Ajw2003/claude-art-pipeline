@@ -23,6 +23,7 @@
 - Fixed (review batch 21): a rest-pose comparison made with `--max-deg` above 5 is refused by the frame-sheet review (it emptied the mismatch list); a clip folder at the repo root such as `animations/` is gated (covered by the earlier glob fix). One new check (156 checks).
 - Fixed (review findings 11, 12): a burst of Reads recorded at the same moment are all kept (a lock file around the ledger update, stale locks taken over after 10 s, a rename retry for Windows); a producer such as Blender run inside `bash -c`, `sh -c`, `eval`, `find -exec` or `xargs` is refused like a bare one (`find`, `sed` and `awk` only count as read-only without `-exec`, `-i` or `system(`). Two new checks (158 checks). Windows rename retry is read from code, not run.
 - Fixed (review findings 16, 17, 22): the approval question must be exactly the text and options `approve.py check` prints (the agent cannot reword what the human sees); `overnight.sh` refuses to start without `--yes` or `ART_PIPELINE_I_UNDERSTAND=1`, says it turns permission prompts off, and checks `claude` is on PATH; session start saves a bare ledger before scanning dirty art, so a slow scan that is killed still leaves the session armed. Two new checks (160 checks). Not done from the review: findings 18, 19, 23 and 24 of batch 15.
+- Documentation fixes from the whole-repo review: README status, needs, config table and review-gate wording; CHANGELOG structure; Today, handoff, NEXT-SESSION and Decisions refreshed; proposal page banner; example paths anonymised; .pyc files untracked.
 
 ## 0.11.3 - 2026-12-01
 
@@ -35,7 +36,7 @@ The Stop gate no longer blames a session for files it did not write.
   once left `{...}garbage`; the unreadable ledger lost its claims and its files were blamed on the other session.
 - **Ledgers and the repo registry are saved by rename**, so a second writer never leaves half a file.
 - **The unattended notice lists eight files and a count**, not every material and script.
-- Three new checks in `verify.py` (125 of 126 pass; "run.sh start with a real interpreter" fails the same way on 0.11.2).
+- Three new checks in `verify.py` (at the time the run printed 125 of 126 with "run.sh start with a real interpreter" failing, as on 0.11.2; that count was never explained and `verify.py` now passes every check on Linux, see Unreleased).
 
 ## 0.11.2 - 2026-11-25
 
@@ -61,7 +62,7 @@ blocked on, or undone, even when both sessions use one repo.
   began. The ledger gets a `began` time; a ledger without one keeps the first-parent rule and no date test. Four new checks
   in `verify.py` (126 in all) cover a merge, a fast-forward pull, the session's own commit after a merge, and an old ledger.
 
-## 0.11.1 - 2026-11-25
+## 0.11.1 - 2026-11-25 (first published as 0.10.1 in commit 9fda388)
 
 From PlunderSpell, where the Stop gate listed about 60 art files (controllers, clip `.meta` files, models) that the
 session never touched and blocked the stop on them, over and over.
@@ -85,17 +86,16 @@ session never touched and blocked the stop on them, over and over.
 - Not fixed: a baseline file that Unity or another tool rewrites mid-session counts as changed again and is listed.
 - `verify.py`: five new checks.
 
-## Unreleased
+## 0.11.0 - 2026-11-24
 
 - **Why edits to the agent did not show up.** An installed plugin runs from a cached copy made at install time, not from the repo, so a repo edit reaches the agent only after `claude plugin update art-pipeline@claude-art-pipeline` and a restart (found in issue #13; the cache held 0.10.0 until the update copied 0.11.0).
 
 - **The `reviewer-agent` skill is sharper.** A reviewer's objectives are now the spec's `check` strings, copied word for word, so two reviewers judge the same thing; the skill also lists the reviewer's four-part reply and says a `VERDICT: fail` is recorded as `--verdict fail` (issue #13).
 
-- **Finding: reviewers disagree on a loose objective.** The real `art-reviewer` graded "the render matches the concept's silhouette and hat" FAIL twice, and a stand-in reading the same file graded it PASS on the same sheet. Objectives given to a reviewer should be measurable (issue #13). The `reviewer-agent` skill now says the objectives are the spec's `check` strings copied word for word, lists the reviewer's four-part reply, and says to record `--verdict fail` when the reviewer's last line is `VERDICT: fail`.
+- **Finding: reviewers disagree on a loose objective.** The real `art-reviewer` graded "the render matches the concept's silhouette and hat" FAIL twice, and a stand-in reading the same file graded it PASS on the same sheet. Objectives given to a reviewer should be measurable (issue #13).
 
 - **The `art-reviewer` agent's output rule is stricter.** Its report must be exactly the four parts, with no opening sentence and no `Commands run`, `Files written` or `Could not do` sections (seen in its first trial, issue #13). A second and third trial still added process notes, but a check showed the running agent did not contain the new sentences (agent files are read when the session starts), so those trials tested the old wording. The verdict line is now stated to end the reply. A stand-in run (a general-purpose agent told to follow the file text from disk) obeyed the new rule: no extra sections. It is not the real agent, so a new session must still try that.
 
-## 0.11.0 - 2026-11-24
 
 - **`--reviewer NAME` on `review.py record`, `clip` and `frames` (issue #13).** The record stores the reviewer
   and the sha256 of each sheet; an empty name is refused. For a record with a reviewer the Stop gate no longer
@@ -184,7 +184,7 @@ Boss's clip file exported on another rest pose, his greatsword 65 degrees off in
 - **Rest-pose comparison.** `blender_frame_sheets.py` writes `<name>_rest.json`, every bone's rest
   orientation in the clip file against the model's; a bone more than 5 degrees off blocks the record
   and the stop unless `--rest-ok` explains it.
-- **Worked example:** `skills/art-pipeline/examples/anim-review/`, the PlunderSpell sheets and report.
+- **Worked example:** `skills/art-pipeline/examples/anim-review/` (now `skills/rig-and-clips/examples/anim-review/`), the PlunderSpell sheets and report.
 - `.art-pipeline.json` saved with a byte-order mark now loads (PlunderSpell's had one, and every hook
   failed on it).
 - `verify.py`: 95 checks.

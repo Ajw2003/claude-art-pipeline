@@ -1,8 +1,8 @@
 # art-pipeline
 
-STATUS: v0.5. A Claude Code plugin, split out of
+STATUS: v0.11 (see `CHANGELOG.md`). A Claude Code plugin, split out of
 [Ajw2003/AjsClaudeCodeTools](https://github.com/Ajw2003/AjsClaudeCodeTools) (same shape as its
-`house-rules` plugin: one `run.sh` shim, one stdlib Python file). Makes game art by code - models, animation, VFX, SFX, music, textures, sprites, UI art - and
+`house-rules` plugin: one `run.sh` shim, stdlib-only Python). Makes game art by code - models, animation, VFX, SFX, music, textures, sprites, UI art - and
 makes nothing until a human has approved a spec with real-world reference, then never calls a model
 done until someone has looked at it beside its concept. The skills (under
 `plugins/art-pipeline/skills/`) carry the method; the hooks here carry the gate.
@@ -15,6 +15,30 @@ done until someone has looked at it beside its concept. The skills (under
 Update later with `claude plugin marketplace update claude-art-pipeline` then
 `claude plugin update art-pipeline@claude-art-pipeline`. Restart Claude Code after either.
 
+**Needs:** git and Python 3 (or `py -3`) for the hooks. Without Python the hooks cannot run: session start and
+the Stop gate say so, and `run.sh pre` says art writes are not checked. For models: python3.11 or 3.13 with
+venv and pip (`setup_bpy.sh` installs the `bpy` module and Pillow; Blender itself is not needed). For frame
+sheets: numpy, Pillow and a Unity project with the `unity` CLI.
+
+**Where the scripts are.** A marketplace install keeps only `plugins/art-pipeline` in the plugin cache, so the
+repo-relative paths in this file (`scripts/review.py`) are `${CLAUDE_PLUGIN_ROOT}/scripts/review.py` inside a
+session. For a command you type yourself (`approve.py grant`), find the folder with `claude plugin list`, or look
+under `~/.claude/plugins/cache/claude-art-pipeline/art-pipeline/<version>/scripts/`.
+
+**What is installed.** One agent and eight skills, all under `plugins/art-pipeline/`:
+
+| Name | What it is for |
+|---|---|
+| `art-reviewer` (agent) | Fresh-context reviewer of review sheets, frame sheets and angle sheets. Agent files are read when a session starts, so a new session is needed after an update. |
+| `art-pipeline` | The front door (`/art-pipeline:art-pipeline`): the stages and the rules. |
+| `art-brief-spec` | Writing the spec a human approves, with real-world reference. |
+| `model-build` | Rendering four views and a review sheet for a model. |
+| `rig-and-clips` | Rigs and animation clips, and the frame-sheet review of them. |
+| `engine-import` | Importing the result into a Unity project. |
+| `frame-sheet-compare` | Unity and Blender frame sheets and the overlap comparison. |
+| `angle-review-sheets` | Four-angle sheets and videos of every clip, and a review page. |
+| `reviewer-agent` | How to spawn the reviewer and record its verdict. |
+
 ## Use
 
 In any Claude Code session, type
@@ -23,7 +47,7 @@ In any Claude Code session, type
 
 or just ask for a model, character or prop - the skill also loads on its own when the request
 fits. The renders it uses need Blender's Python module; the skill's
-`skills/model-build/scripts/setup_bpy.sh` installs it. The review gate (below) is always on once installed.
+`skills/model-build/scripts/setup_bpy.sh` installs it into a private virtual environment (`sh "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/setup_bpy.sh"`). The review gate (below) is always on once installed.
 
 ## The approval gate: nothing is made without reference and a human's approval
 
@@ -37,15 +61,16 @@ A spec is `docs/art/specs/<id>.json`
 (`plugins/art-pipeline/skills/art-brief-spec/references/spec-template.md`): one or more items, each
 with parts (model, animation, texture, sound...) and real-world reference per part.
 `approve.py check <id>` validates it, writes the review sheet `docs/art/specs/<id>.sheet.html`
-(same layout every time, reference shown large) and prints the question to ask;
+(same layout every time, reference shown large) and prints the question to ask. The question must
+be sent exactly as printed: the hook refuses one whose text or options were changed.
+`approve.py status` lists specs and approved items; `approve.py grant <id>` is the human's own
+route from a real terminal. An approval counts only if this session's hook wrote it or it was
+committed, unchanged, before the session started (line endings are ignored, so a Windows checkout
+still counts), and only while its spec and references are unchanged. Each item allows `iterations`
+builds (default 5); then the hook refuses builds and edits for it until the human approves again.
 The builds spent under each grant are also written beside its approval,
 `<approval_dir>/<id>.builds` (by the hooks only), and the Stop gate asks for that file to be
 committed, so a new session or a fresh clone goes on from the same count.
-`approve.py status` lists specs and approved items; `approve.py grant <id>` is the human's own
-route from a real terminal. An approval counts only if this session's hook wrote it or it was
-committed, unchanged, before the session started, and only while its spec and references are
-unchanged. Each item allows `iterations` builds (default 5); then the hook refuses builds and
-edits for it until the human approves again.
 
 What counts as art: `production_paths` (default: models, audio, `*.anim`, `*.bvh`, shaders,
 materials, layered image files, and anything under folders named art, audio, sound(s), sfx, music,
@@ -99,9 +124,10 @@ acted in from outside (listed per session in `~/.claude/art-pipeline/`). Example
     "gated_commands": ["attack\\.py\\s+(movie|export)"]
 
 What is still open: a command started in the background that writes art after it returns is not
-seen by `after`; the Stop gate catches the file. The approval channel relies on Claude Code
-filling `answers` from the human's click, which has not been observed in a live session yet; if
-the answer is missing, nothing is approved and the hook says so.
+seen by `after`; the Stop gate catches the file. Tools other than Bash and PowerShell (for example an
+MCP server that runs Blender) are not watched by `pre` or `after`; the Stop gate still lists the files.
+The approval channel relies on Claude Code filling `answers` from the human's click; if the answer is
+missing, nothing is approved and the hook says so.
 
 ## The review gate
 
@@ -109,21 +135,38 @@ the answer is missing, nothing is approved and the hook says so.
 |---|---|---|
 | `SessionStart` | `start` | In a git repo that has model files, records HEAD and an empty seen-list in `<git-dir>/art-pipeline/<session>.json` (never committed) and tells Claude the rule. Fails loud. |
 | `PostToolUse` (Read) | `seen` | Appends any `.png/.jpg/.jpeg/.webp` Claude opens to the ledger. Never blocks. |
-| `Stop` | `gate` | Models changed this session (committed since start, modified, added, untracked; `*.fbx *.glb *.gltf *.blend *.obj`) each need a review record. Blocks until they have one. Fails open, loudly. |
+| `Stop` | `gate` | Models changed this session (committed since start, modified, added, untracked; `*.fbx *.glb *.gltf *.blend *.obj`) each need a review record. Files another session made, files merged or pulled in, files already dirty at session start, and a `.meta` this session did not write are left out. Blocks until they have one. Fails open, loudly. |
 
 A record is `<review_dir>/*.review.json` (default `docs/art/reviews`):
 `{"model","sheet","verdict":"pass|fail|waived","seen" (>= 40 chars),"date"}`. It counts only if
-the sheet PNG exists, is at least as new as the model, and was opened this session. `fail` blocks;
+the sheet PNG exists, is at least as new as the model, and was opened this session; a record made
+with `--reviewer NAME` needs no Read, but the sheet's sha256 must still match the one recorded. `fail` blocks;
 `waived` passes but is announced. Write one with
-`python scripts/review.py record --model M --sheet S.png --verdict pass --seen "..."`;
-`review.py status` shows what would pass.
+`python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" record --model M --sheet S.png --verdict pass --seen "..." [--reviewer NAME]`;
+`review.py status` shows what would pass (`[reviewed by NAME]` for a reviewer's record).
 
 Override per project with `.art-pipeline.json` at the repo root:
 `{"model_globs": [...], "exclude": [...], "review_dir": "...", "production_paths": [...],
 "production_exclude": [...], "producer_commands": [...], "source_paths": [...], "checks": [...],
-"gated_commands": [...], "clip_review_views": [...], "anim_globs": [...], "spec_dir": "...", "reference_dir": "...", "approval_dir": "..."}`. Only a human edits this file: the hooks refuse the agent's writes to it.
+"gated_commands": [...], "clip_review_views": [...], "anim_globs": [...], "spec_dir": "...", "reference_dir": "...", "approval_dir": "..."}`. Only a human edits this file: the hooks refuse the agent's writes to it. A value of the wrong type or an unknown key is refused with a message.
 
-Doc-drift check: add `"doc_check": "<shell command>"` (run from the repo root, 60 s timeout) and
+| Key | Type | Default |
+|---|---|---|
+| `model_globs` | list of text | `*.fbx *.glb *.gltf *.blend *.obj` |
+| `exclude` | list of text (a folder name; a name with no `/` or `.` means that folder) | `node_modules/ Library/ Temp/ .git/` |
+| `review_dir` | text | `docs/art/reviews` |
+| `production_paths` | list of globs (a glob with `/` also matches at the repo root) | models, audio, `*.anim`, `*.bvh`, shaders, materials, layered images, and art folders |
+| `production_exclude` | list of globs | `*.meta`, `docs/*` |
+| `producer_commands` | list of regular expressions | `blender` |
+| `source_paths` | list of globs | code and data files |
+| `checks` | list of `{command, pass, fail}` (regular expressions) | none |
+| `gated_commands` | list of regular expressions | none |
+| `clip_review_views` | list of text | none |
+| `anim_globs` | list of globs | see "Frame sheets" above |
+| `spec_dir`, `reference_dir`, `approval_dir` | text | `docs/art/specs`, `docs/art/reference`, `docs/art/approvals` |
+| `doc_check`, `doc_check_paths` | text, list of globs | none, `docs/**` and `**/*.json` |
+
+Doc-drift check: add `"doc_check": "<shell command>"` (run from the repo root through the shell, 20 s timeout; it runs whatever the committed `.art-pipeline.json` says, so read that file before opening a repository you do not trust) and
 optionally `"doc_check_paths": [...]` (fnmatch on repo-relative paths, default
 `["docs/**", "**/*.json"]`). At Stop it runs only when this session changed a model or a matching
 path. Non-zero exit blocks with the last 20 lines of output; a timeout fails open with a
@@ -143,7 +186,7 @@ interpreter, `ART_PIPELINE_DEBUG=1` traces `run.sh`.
 ## Unattended (overnight) mode
 
 For a run with nobody there to approve anything, start Claude Code with
-`sh plugins/art-pipeline/scripts/overnight.sh` (arguments pass through to `claude`, so
+`sh "${CLAUDE_PLUGIN_ROOT}/scripts/overnight.sh"` (arguments pass through to `claude`, so
 `sh overnight.sh --yes -p "..."` runs headless; it refuses to start without `--yes`, because it turns permission prompts off, so use a container or a throwaway checkout). It sets `ART_PIPELINE=unattended`, switches every
 house-rules feature group off except autosave and handoff, sets `HOUSE_RULES_PROMPT_TIMEOUT=30`, and
 starts `claude --dangerously-skip-permissions`.
@@ -166,5 +209,4 @@ switch. A prompt one of them raises is refused after 30 seconds and listed under
 Run overnight on a throwaway branch or a clone: bypass mode plus no approvals means nothing but
 those guards stands between the agent and your files.
 
-Verify: `python plugins/art-pipeline/scripts/verify.py` (CI runs it on every push). Design
-notes: `docs/offshoots-plan.md` in Ajw2003/AjsClaudeCodeTools.
+Verify: `python plugins/art-pipeline/scripts/verify.py` from a clone of this repository (CI runs it on every pull request and on `main`). Run it before a pull request, bump `plugin.json` and add a `CHANGELOG.md` line.
