@@ -110,15 +110,20 @@ def event_seen():
     fp = (p.get("tool_input") or {}).get("file_path")
     if not isinstance(fp, str) or not fp.lower().endswith(artlib.IMG_EXT):
         return 0
-    info = artlib.repo_info(where(p))
-    if not info:
-        return 0
-    path = artlib.ledger_path(info[1], p.get("session_id"))
     base = p.get("cwd") or os.getcwd()
-    with artlib.locked(path):   # a burst of Reads must each be recorded
-        led = artlib.load_ledger(path)
-        led["seen"].append({"path": os.path.realpath(os.path.join(base, fp)), "t": artlib.now()})
-        artlib.save_ledger(path, led)
+    absf = os.path.realpath(os.path.join(base, fp))
+    # the sheet may sit in another registered repo than the one the session runs in: note the read in both
+    gitdirs = {}
+    for where_ in (where(p), os.path.dirname(absf)):
+        info = artlib.repo_info(where_) if os.path.isdir(where_) else None
+        if info:
+            gitdirs[info[1]] = 1
+    for gitdir in gitdirs:
+        path = artlib.ledger_path(gitdir, p.get("session_id"))
+        with artlib.locked(path):   # a burst of Reads must each be recorded
+            led = artlib.load_ledger(path)
+            led["seen"].append({"path": absf, "t": artlib.now()})
+            artlib.save_ledger(path, led)
     return 0
 
 

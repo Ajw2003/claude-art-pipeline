@@ -25,6 +25,7 @@
 - Fixed (review findings 16, 17, 22): the approval question must be exactly the text and options `approve.py check` prints (the agent cannot reword what the human sees); `overnight.sh` refuses to start without `--yes` or `ART_PIPELINE_I_UNDERSTAND=1`, says it turns permission prompts off, and checks `claude` is on PATH; session start saves a bare ledger before scanning dirty art, so a slow scan that is killed still leaves the session armed. Two new checks (160 checks). Not done from the review: findings 18, 19, 23 and 24 of batch 15.
 - Documentation fixes from the whole-repo review: README status, needs, config table and review-gate wording; CHANGELOG structure; Today, handoff, NEXT-SESSION and Decisions refreshed; proposal page banner; example paths anonymised; .pyc files untracked.
 - Undoing art a command made without approval now puts back the version the person had uncommitted when the session started, not the last commit (review batch 15 finding 18).
+- A review sheet opened in another registered repo is now recorded in that repo's ledger, so its sheets no longer read 'not opened' (review batch 15 finding 19).
 
 ## 0.11.3 - 2026-12-01
 

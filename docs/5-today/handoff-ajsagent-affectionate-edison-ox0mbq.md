@@ -51,3 +51,5 @@ None opened.
 - Docs batch from review committed. (verify.py: 160 checks)
 
 - Quarantine restores the session-start baseline. (verify.py: 161 checks)
+
+- seen records in the sheet's own repo too. (verify.py: 162 checks)

@@ -1147,6 +1147,11 @@ try:
     hook("pre", home, {"tool_name": "Bash", "tool_input": {"command": 'git -C "%s" status' % other}}, session="two")
     rc3, out3, _ = hook("gate", home, session="two")
     report("theirs.fbx" not in out3, "gate: a repo first used mid-session is baselined, its earlier dirty art is not listed")
+    write(other, "docs/art/sheets/o.png", "png")
+    hook("seen", home, {"tool_input": {"file_path": os.path.join(other, "docs/art/sheets/o.png")}}, session="two")
+    led_o = json.load(open(os.path.join(other, ".git/art-pipeline/two.json")))
+    report(any(x["path"].endswith("docs/art/sheets/o.png") for x in led_o["seen"]),
+           "seen: a sheet opened in another registered repo is recorded in that repo's ledger")
     write(other, "art/mine.fbx", "made after the baseline")
     rc4, out4, _ = hook("gate", home, session="two")
     report("art/mine.fbx" in out4 and "theirs.fbx" not in out4, "gate: art made in that repo afterwards is listed")
