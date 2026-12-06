@@ -26,25 +26,40 @@ APPROVE = os.path.join(HERE, "approve.py")
 HOOKS_JSON = os.path.join(HERE, "..", "hooks", "hooks.json")
 SH = shutil.which("sh") or "sh"
 STEP = FAILURES = 0
+LAST = "(none yet)"
 TMP = []
 SEEN_TXT = "front and side views match the concept: horns, tail and the red cloak all present"
 
 
 def report(ok, title):
-    global STEP, FAILURES
+    global STEP, FAILURES, LAST
     STEP += 1
+    LAST = title
     FAILURES += 0 if ok else 1
     print(f"{STEP:2d}. {'PASS' if ok else 'FAIL'}  {title}")
 
 
+def git_env(**extra):
+    """The user's git config (signing, hooksPath) and any outer repo's GIT_DIR must not reach the scratch repos."""
+    e = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    e["GIT_CONFIG_GLOBAL"] = e["GIT_CONFIG_SYSTEM"] = os.devnull
+    e.update(extra)
+    return e
+
+
+def git_run(cwd, args, **kw):
+    p = subprocess.run(["git"] + list(args), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+    if p.returncode:
+        raise RuntimeError("git %s failed in %s: %s" % (" ".join(args), cwd, p.stderr.decode("utf-8", "replace").strip()))
+
+
 def sh_git(cwd, *a):
-    subprocess.run(["git"] + list(a), cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    git_run(cwd, a, env=git_env())
 
 
 def commit_at(cwd, message, when):
     """Commits whatever is staged, dated `when` (an ISO date), so a test can say a commit was made before the session began."""
-    env = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
-    subprocess.run(["git", "commit", "-qm", message], cwd=cwd, check=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    git_run(cwd, ["commit", "-qm", message], env=git_env(GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when))
 
 
 def mkrepo(art=True, prod=False):
@@ -79,7 +94,7 @@ TMP.append(FAKE_HOME)
 
 
 def run(args, payload="", env=None, cwd=None):
-    e = dict(os.environ)
+    e = git_env()
     e.pop("ART_PIPELINE", None)
     e["HOME"] = FAKE_HOME
     e["USERPROFILE"] = FAKE_HOME   # Windows expanduser("~") reads this, not HOME
@@ -332,7 +347,7 @@ try:
     d = dcrepo("echo ran > ran.txt exit 3"); write(d, "notes.txt", "x")
     rc, o = gate(d)
     report(o == {} and not os.path.exists(os.path.join(d, "ran.txt")), "doc_check: not run when nothing relevant changed")
-    d = dcrepo("sleep 5"); write(d, "docs/a.md", "x")
+    d = dcrepo('"%s" -c "import time; time.sleep(5)"' % sys.executable.replace("\\", "/")); write(d, "docs/a.md", "x")
     rc, out, _ = run([sys.executable, "-c", "import sys;sys.path.insert(0,%r);import artlib;artlib.DOC_TIMEOUT=1;import hook;sys.argv=['h','gate'];sys.exit(hook.main(sys.argv))" % HERE],
                      json.dumps({"session_id": "s1", "cwd": d}))
     o = json.loads(out)
@@ -1239,6 +1254,9 @@ try:
     rc, out, _ = hook("gate", d, session="oldled")
     report("art/own.fbx" in out and "art/merged.fbx" not in out,
            "gate: a ledger from before `began` existed still leaves merged-in art out and lists the session's own commit")
+except BaseException:
+    print("\nverify.py stopped after check %d (%s); the checks after it did not run." % (STEP, LAST), file=sys.stderr)
+    raise
 finally:
     for t in TMP:
         shutil.rmtree(t, ignore_errors=True)

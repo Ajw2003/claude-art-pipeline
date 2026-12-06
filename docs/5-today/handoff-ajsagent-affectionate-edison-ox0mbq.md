@@ -55,3 +55,5 @@ None opened.
 - seen records in the sheet's own repo too. (verify.py: 162 checks)
 
 - grant survives a bad ledger and says to commit. (verify.py: 163 checks)
+
+- verify.py isolated from user git config. (verify.py: 163 checks)

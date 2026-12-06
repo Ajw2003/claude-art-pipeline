@@ -27,6 +27,7 @@
 - Undoing art a command made without approval now puts back the version the person had uncommitted when the session started, not the last commit (review batch 15 finding 18).
 - A review sheet opened in another registered repo is now recorded in that repo's ledger, so its sheets no longer read 'not opened' (review batch 15 finding 19).
 - approve.py grant no longer fails or hides the written approval when one session ledger is unreadable: it names the bad ledger and tells the human to commit the approval before starting Claude (review batch 15 finding 23).
+- verify.py: scratch repos ignore the user's git config and any outer GIT_DIR, a failed git call prints git's own message, an aborted run says which check it stopped after, and the doc_check timeout test no longer needs a Unix sleep command (review batch 16 findings 20, 22 partly, 23).
 
 ## 0.11.3 - 2026-12-01
 
