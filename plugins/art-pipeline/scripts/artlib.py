@@ -51,6 +51,8 @@ def git(cwd, *args):
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RuntimeError("git %s took longer than %d s" % (" ".join(args), GIT_TIMEOUT))
+    except FileNotFoundError:   # Windows words this without the program's name
+        raise RuntimeError("git is not installed or not on PATH")
     if p.returncode != 0:
         raise RuntimeError("git %s failed: %s" % (" ".join(args), p.stderr.decode("utf-8", "replace").strip()))
     return p.stdout.decode("utf-8", "replace")

@@ -1116,11 +1116,12 @@ def _checks():
 
     dr = tempfile.mkdtemp(prefix="art-pipeline-ush-"); TMP.append(dr)
     if shutil.which("bash"):
-        ush = os.path.join(sdir, "unity_frame_sheets.sh")
+        ush = os.path.join(sdir, "unity_frame_sheets.sh").replace("\\", "/")
         rc, out, err = run(["bash", ush, "--project", os.path.join(dr, "no-such-project"), "--out", os.path.join(dr, "o"), "Assets/X.prefab"])
         rc2, out2, err2 = run(["bash", ush, "--gap", "A"])
         report(rc == 2 and "not a Unity project" in err and rc2 == 2 and "--gap needs two bone names" in err2,
-               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created")
+               "unity_frame_sheets.sh: a mistyped project or a missing option value is refused before anything is created",
+               (rc, err, rc2, err2))
         report(not os.path.exists(os.path.join(dr, "o")), "unity_frame_sheets.sh: a refused run leaves no output folder behind")
 
     # a rest-pose comparison that compared no bones proves nothing (review batch 18)
