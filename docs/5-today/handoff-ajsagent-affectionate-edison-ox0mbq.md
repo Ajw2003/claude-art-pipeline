@@ -37,3 +37,5 @@ None opened.
 - run_all.py and review_page.py stop reporting success on typos, empty renders and failed pages. (verify.py: 147 checks)
 
 - Review sheet CR staleness, unsupported references, angle_sheets zero-clip and ffmpeg checks. (verify.py: 149 checks)
+
+- Frame-sheet gates stop passing on nothing; Unity and Blender script hardening (C# and Blender parts untested). (verify.py: 154 checks)
