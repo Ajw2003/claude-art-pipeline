@@ -182,6 +182,13 @@ try:
             bad_cfg += 1
     report(bad_cfg == 3, "a config with a string where a list belongs, an unknown key, or a non-object is refused loudly")
 
+    # 3d status output survives an ASCII pipe and a fresh clone (review findings 9, 14)
+    d9 = mkrepo(art=False, prod=True)
+    write(d9, "docs/art/specs/snow.json", json.dumps({"id": "snow", "items": [{"name": "Snowman \u2603", "paths": ["a"], "parts": {}}]}))
+    rc, out, err = run([sys.executable, APPROVE, "status"], cwd=d9, env=dict(os.environ, PYTHONIOENCODING="ascii"))
+    report(rc == 0 and "Snowman" in out and "Traceback" not in err, "approve.py status prints a non-ASCII item name on an ASCII pipe")
+    report("judged against HEAD" in out, "approve.py status with no session ledger says committed approvals are judged against HEAD")
+
     # 4 seen
     see(d, os.path.join(d, "a", "..", "x.png"))
     see(d, os.path.join(d, "Foo.cs"))

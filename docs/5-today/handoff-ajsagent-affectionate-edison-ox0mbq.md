@@ -25,3 +25,5 @@ None opened.
 - Git failures are announced, with a 20 s timeout (review 6). (verify.py: 136 checks)
 
 - Top-level art folders gated, config validated, exclude entries are folders (review 7, 13, 21). (verify.py: 139 checks)
+
+- status no-ledger and UTF-8 output fixed (review 9, 14). (verify.py: 141 checks)

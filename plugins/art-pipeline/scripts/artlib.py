@@ -573,6 +573,8 @@ def evaluate(root, gitdir, session_id):
     where results = [(model, status, problems)]."""
     cfg = load_config(root)
     led = load_ledger(ledger_path(gitdir, session_id))
+    if not led["start"]:   # no session ledger (status on a fresh clone): judge committed approvals against HEAD
+        led["start"] = head_sha(root)
     seen = {norm(e["path"]) for e in led["seen"] if isinstance(e, dict) and "path" in e}
     recs, bad = load_records(root, cfg)
     res = []

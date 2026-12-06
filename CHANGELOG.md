@@ -12,6 +12,7 @@
 - Fixed (review finding, seventh priority): `review.py status` printed a forged approval as PASS; it now prints BLOCK, as the Stop gate does. New check (135 checks).
 - Fixed (review finding 6): when git is missing, hangs or refuses a repo, the plugin now says so instead of quietly switching itself off; only "not a git repository" stays silent. Every git call times out after 20 s (`artlib.GIT_TIMEOUT`). New check (136 checks).
 - Fixed (review findings 7, 13, 21): top-level art folders such as `textures/` and `sprites/` are now gated like nested ones; a `.art-pipeline.json` with a text value where a list belongs, an unknown key or a non-object is refused with a message (it used to be read one letter at a time or ignored); an `exclude` entry without a slash or dot names a folder, so `build` no longer excludes `buildings/`. Three new checks (139 checks).
+- Fixed (review findings 9, 14): `approve.py status` and `review.py status` judge committed approvals against HEAD when there is no session ledger (a fresh clone no longer reads them as forged) and count builds from the repo's build file too; both scripts write UTF-8 so a non-ASCII item name no longer crashes them on an ASCII or cp1252 pipe. Two new checks (141 checks).
 
 ## 0.11.3 - 2026-12-01
 

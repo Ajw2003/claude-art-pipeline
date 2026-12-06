@@ -34,6 +34,8 @@ def latest_ledger(gitdir):
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):   # a cp1252 or ascii pipe must not crash on a non-ASCII item name
+        stream.reconfigure(encoding="utf-8", errors="replace")
     if len(argv) < 2 or argv[1] not in ("check", "status", "grant") or (argv[1] != "status" and len(argv) != 3):
         print(__doc__.strip(), file=sys.stderr)
         return 2
@@ -47,7 +49,9 @@ def main(argv):
     if cmd == "status":
         lp = latest_ledger(gitdir)
         led = artlib.load_ledger(lp) if lp else artlib.load_ledger("")
-        print("ledger: %s" % (os.path.basename(lp)[:-5] if lp else "(none)"))
+        if not led["start"]:
+            led["start"] = artlib.head_sha(root)
+        print("ledger: %s" % (os.path.basename(lp)[:-5] if lp else "(none: committed approvals are judged against HEAD)"))
         d = os.path.join(root, cfg["spec_dir"])
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if f.endswith(".json"):
@@ -61,7 +65,7 @@ def main(argv):
                 continue
             for it in rec["items"]:
                 why = artlib.usable(root, rec, it, led)
-                used = led["iter"].get(artlib.budget_key(rec, it), 0)
+                used = artlib.used(rec, it, led)
                 print("approval %s / %s: %s" % (sid, it["name"], "usable, %d of %d builds used" % (used, rec["iterations"])
                                                  if not why else "waiting: " + "; ".join(why)))
         return 0

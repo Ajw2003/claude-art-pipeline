@@ -22,6 +22,8 @@ def rel(root, p):
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):   # a cp1252 or ascii pipe must not crash on a non-ASCII item name
+        stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="review.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record")
