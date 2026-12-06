@@ -3,7 +3,7 @@
 
     python plugins/art-pipeline/scripts/verify.py
 
-Numbered PASS/FAIL lines, exit 0 on all-pass / 1 on any failure. Stdlib only. Builds throwaway
+Numbered PASS/FAIL lines, exit 0 on all-pass / 1 on any failure. Stdlib only, except the compare checks, which need numpy and Pillow. Builds throwaway
 git repos with subprocess git.
 """
 
@@ -427,7 +427,7 @@ try:
             it["match"] = match
         return it
 
-    def spec(d, sid="powder", items=None, **over):
+    def make_spec(d, sid="powder", items=None, **over):
         sp = {"id": sid, "title": "Powder Age soldiers", "iterations": 2,
               "items": items if items is not None else [item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"])]}
         sp.update(over)
@@ -464,7 +464,7 @@ try:
     bad = item("Musketeer", ["x/*"])
     bad["parts"]["animation"]["key_poses"] = []
     bad["parts"]["model"]["references"] = []
-    spec(d, items=[bad])
+    make_spec(d, items=[bad])
     rc2, _, err2 = check(d)
     report(rc == 1 and "no spec" in err and rc2 == 1 and "Musketeer model: needs real-world references" in err2
            and "Musketeer animation: needs \"key_poses\"" in err2,
@@ -472,12 +472,12 @@ try:
     bad = item("Musketeer", ["x/*"], sound=True)
     bad["parts"]["sfx"]["references"][0]["file"] = "%s/musketeer-plate.png" % REF
     bad["parts"]["model"]["check"] = ["a check that runs on far too long " * 5]
-    spec(d, items=[bad])
+    make_spec(d, items=[bad])
     _, _, err = check(d)
     report("Musketeer sfx: needs at least one audio reference" in err and "10-100 chars" in err,
            "check: a sound needs an audio reference, and every text has a length limit")
 
-    spec(d, items=[item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"], sound=True),
+    make_spec(d, items=[item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"], sound=True),
                    item("Pikeman", ["Assets/Anim/pike*"], ["pikeman"])])
     rc, out, _ = check(d)
     sheet_file = os.path.join(d, "docs/art/specs/powder.sheet.html")
@@ -588,7 +588,7 @@ try:
     report(rc == 1 and "real terminal" in err, "approve.py grant refuses without a real terminal")
     if os.name != "nt":
         import pty
-        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)   # item() writes into the outer d
+        d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d)   # item() writes into the outer d
         write(d, ".git/art-pipeline/broken.json", "{not json")
         pid, fd = pty.fork()
         if pid == 0:
@@ -610,7 +610,7 @@ try:
         d = d_keep
         # a CR in the spec text must not make the sheet permanently stale; a reference the human cannot see is refused
         d_keep, d = d, mkrepo(art=False, prod=True); hook("start", d)
-        sp = spec(d)
+        sp = make_spec(d)
         sp["items"][0]["parts"]["model"]["references"][0]["source"] = "line one\r\nline two, a long citation"
         write(d, "docs/art/specs/powder.json", json.dumps(sp))
         check(d)
@@ -631,7 +631,7 @@ try:
     report(dec == "deny" and "changed after it was approved" in why and "Assets/Anim/musk0.anim" in o.get("reason", ""),
            "editing a spec after approval voids it: writes refused, the gate blocks")
 
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d)
     dec, why, o = bash(d, "python3 -c \"import os;p='docs/art/appr'+'ovals';os.makedirs(p);open(p+'/powder.json','w').write('{}')\"")
     report(o.get("decision") == "block" and "no human grant wrote it" in o.get("reason", "")
            and not os.path.exists(os.path.join(d, "docs/art/approvals/powder.json")),
@@ -653,7 +653,7 @@ try:
     report(os.path.exists(os.path.join(d, "Assets/Audio/wip.wav")) and o == {},
            "after: art already changed when the session started is the person's, and is never undone")
 
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d); ask(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d); ask(d)
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "approved")
     hook("start", d, session="s2"); look(d, session="s2")
     dec, _ = pre(d, "Write", {"file_path": os.path.join(d, "Assets/Anim/musk.anim")}, session="s2")
@@ -667,7 +667,7 @@ try:
            "pre on an internal error: fails closed for art, open and loud for everything else")
 
     # the plugin can be installed twice (user and project scope), so each hook may run twice per call
-    d = mkrepo(art=False, prod=True); hook("start", d); spec(d); check(d); ask(d); look(d)
+    d = mkrepo(art=False, prod=True); hook("start", d); make_spec(d); check(d); ask(d); look(d)
     twice = []
     for n in (1, 2):
         cmd = {"command": "blender -b -P build.py -- musketeer"}
@@ -690,7 +690,7 @@ try:
         "gated_commands": [r"render\.py\s+movie"]}))
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "cfg")
     hook("start", d)
-    spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
+    make_spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
     check(d); ask(d); look(d)
     dec, why, o = bash(d, "mkdir -p Tools/anim && echo 'pose = 1' > Tools/anim/clip.py")
     report(dec is None and o == {} and used_builds(d) == 0 and os.path.exists(os.path.join(d, "Tools/anim/clip.py")),
@@ -791,7 +791,7 @@ try:
         "gated_commands": [r"render\.py\s+movie"], "clip_review_views": ["top"]}))
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "cfg")
     hook("start", d)
-    spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
+    make_spec(d, items=[item("Musketeer", ["Tools/anim/*", "Assets/Anim/musk*"], ["musketeer"])], iterations=3)
     check(d); ask(d); look(d)
     write(d, "Tools/anim/clip.py", "pose = 1")
     checked("python clip_check.py musketeer reload", "PASS  musketeer reload\n")
@@ -827,7 +827,7 @@ try:
         rc, out, _ = hook("gate", d, session=session)
         return json.loads(out) if out.strip() else {}
     d = mkrepo(art=False, prod=True); hook("start", d, session="s8")
-    spec(d); check(d); ask(d, session="s8"); look(d, session="s8")
+    make_spec(d); check(d); ask(d, session="s8"); look(d, session="s8")
     sh_git(d, "add", "-A"); sh_git(d, "commit", "-qm", "approved")
     bash(d, "blender -b -P build.py -- musketeer", session="s8")
     bfile = os.path.join(d, "docs/art/approvals/powder.builds")
@@ -879,7 +879,7 @@ try:
            "two sessions: a command in one session does not undo the other session's art")
     # an approval one session's human grant wrote is not "forged" in the other session
     d = mkrepo(art=False, prod=True); hook("start", d, session="a1"); hook("start", d, session="b1")
-    spec(d); check(d); ask(d, session="a1")
+    make_spec(d); check(d); ask(d, session="a1")
     rep = after(d, session="b1")
     report(os.path.isfile(os.path.join(d, "docs/art/approvals/powder.json")) and "no human grant" not in json.dumps(rep),
            "two sessions: another session's human-granted approval is not undone or called forged")
@@ -1124,6 +1124,10 @@ try:
     report(any("compared 0 bones" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "r.json"}))
            and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
            "a rest-pose comparison of zero bones is a problem; one that compared bones is not")
+    write(dr, "c.fbx", "clip", mtime=time.time() + 100)
+    report(any("older than c.fbx" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}, "c.fbx"))
+           and hm.artlib.rest_pose_problems(dr, {"rest_pose": "ok.json"}) == [],
+           "a rest-pose comparison older than the clip file it covers is refused")
     write(dr, "loose.json", json.dumps({"model": "m.fbx", "clips": "c.fbx", "max_deg": 180, "bones": [{"bone": "Hips", "deg": 90}], "mismatch": []}))
     report(any("max-deg" in x for x in hm.artlib.rest_pose_problems(dr, {"rest_pose": "loose.json"}))
            and hm.artlib.anim_asset("animations/walk.fbx", hm.artlib.load_config(dr)),

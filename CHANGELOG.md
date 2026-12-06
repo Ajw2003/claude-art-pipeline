@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Review follow-ups after pull request 21: a rest-pose comparison older than the clip file it covers is refused at the Stop gate (`artlib.rest_pose_problems`, new check, 166 checks); `verify.py` no longer shadows `spec`, and its docstring names the numpy and Pillow need; README recommends a `.gitattributes` line for approval files. Not done: wrapping each `verify.py` section so one error does not stop the run (it still reports where it stopped), the MCP-tool matcher, and the low findings of batches 6 to 10.
 - Opened pull request 21 into `AjsAgent/standalone` (the repo has no `main`) with the review fixes, and wrote `docs/5-today/handoff-review-fixes-remaining.md` for the work still open. Documentation only; `verify.py` still passes 165 of 165.
 - Added a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (`report.md`, with one file per batch under `parts/`). All 24 batches are reviewed; it proposes fixes and changes nothing in the plugin.
 - Fixed (review finding, highest priority): a SessionStart caused by `resume` or `compact` no longer wipes the session ledger in `plugins/art-pipeline/scripts/hook.py`, so an uncommitted approval and the record of models already made survive; `startup` and `clear` still begin fresh. New check in `verify.py` (130 checks).
