@@ -1,0 +1,10 @@
+
+## Batch 6 (docs 3/10) - HouseholdKnight.png, Pavisier.png, README.md, overview_1-3.png
+- [medium] `docs/examples/anim-frame-sheets/HouseholdKnight.png` (last row, carry) and `Pavisier.png` (last row, carry) - the carry row sits about 84 px (original scale) lower than the other rows and the feet are cut off. The offset is already in the raw sheet (`raw/HouseholdKnight.json` cell [240,320], PNG 2400x1920), so labelling did not add it. Cause probably the carry clip's root offset or the framing height in the Unity renderer; UNVERIFIED (not tested). Matters because this folder is the evidence that the plugin reproduces the review, and neither README nor `probes.md` mentions the crop. Fix step 1 (own commit, `README.md:48`): add a sentence noting the cropped carry rows. Step 2 (own commit): if it is a framing bug, fix the framing in `plugins/art-pipeline/skills/frame-sheet-compare/scripts/unity_frame_sheets.cs`, re-render, and replace both PNGs together with their `raw/` JSON and PNG files.
+- [low] `README.md:45-50` - kept-file list omits `CrusaderBossVarsity.png` and its `raw/` JSON. Fix: list it or `git rm` it.
+- [low] `README.md:43-44` - does not say blank "no idle / no walk / no run" cells in `overview_1.png` mean the entry has no such clip (four of six rows). Fix: add one explanatory sentence.
+- [low] `README.md:28-29` - the `pages` command is shown without flags (defaults at `frame_sheet_pages.py:290`, `--clips idle walk run`) while line 44 discusses `--clips walk`. Fix: write the exact invocation or reword line 44.
+- [low] `README.md:3-7` - the Unity sheets depend on an uncommitted re-export in a checkout the reader cannot see. Fix: add a sentence naming the PlunderSpell commit (or "unpinned").
+- Held up: the README's referenced folder, three scripts and flags (`--gap --dir --project --model --clips --out --name`) exist.
+- Not done by reviewer: did not open `overview_2.png` or `overview_3.png`.
+- Commit plan: A README edits; B re-rendered PNGs and raw files only after the cause is confirmed.
