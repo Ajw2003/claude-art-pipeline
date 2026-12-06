@@ -951,6 +951,18 @@ try:
                      "tool_input": {"command": "Set-Content .art-pipeline.json '{}'"}}))
     report("deny" in out, "pre: the PowerShell tool is guarded like Bash")
 
+    # angle-review runner: a typo, a stray .json and a failed page are loud (review batch 17)
+    adir = os.path.join(HERE, "..", "skills", "angle-review-sheets", "scripts")
+    ad = tempfile.mkdtemp(prefix="art-pipeline-angles-"); TMP.append(ad)
+    write(ad, "angle-review.json", json.dumps({"characters": {"Knight": {}}}))
+    rc, out, err = run([sys.executable, os.path.join(adir, "run_all.py"), "--config", os.path.join(ad, "angle-review.json"),
+                        "--out", os.path.join(ad, "out"), "--only", "Knigth"])
+    report(rc != 0 and "unknown character" in (out + err), "run_all.py: a misspelled --only name stops the run instead of reporting success")
+    write(ad, "out/A.json", json.dumps({"clips": []})); write(ad, "out/B.json", json.dumps({"bad": 1}))
+    rc, out, err = run([sys.executable, os.path.join(adir, "review_page.py"), os.path.join(ad, "out")])
+    report(rc != 0 and "SKIP B.json" in out and os.path.exists(os.path.join(ad, "out", "review.html")),
+           "review_page.py: a .json that is not a character index is named and skipped, and the run exits non-zero")
+
     # the frame-sheet comparison: one camera for both renderers, and compare scores what it lays side by side
     sdir = os.path.join(HERE, "..", "skills", "frame-sheet-compare", "scripts")
     texts = {f: open(os.path.join(sdir, f), encoding="utf-8").read()

@@ -13,6 +13,7 @@ import glob
 import html
 import json
 import os
+import re
 import sys
 
 if len(sys.argv) < 2:
@@ -63,18 +64,18 @@ function countOnly(){const a=chars.filter(c=>get(c).verdict==='approved').length
  document.getElementById('count').textContent=`${a} approved, ${r} to revise, ${chars.length-a-r} not yet reviewed`;}
 function render(){
  for(const c of chars){const s=get(c);
-  document.querySelectorAll(`[data-char="${c}"] .approve`).forEach(b=>b.classList.toggle('on',s.verdict==='approved'));
-  document.querySelectorAll(`[data-char="${c}"] .revise`).forEach(b=>b.classList.toggle('on',s.verdict==='revise'));
-  const badge=document.querySelector(`[data-char="${c}"] .badge`);
+  document.querySelectorAll(`[data-char="${CSS.escape(c)}"] .approve`).forEach(b=>b.classList.toggle('on',s.verdict==='approved'));
+  document.querySelectorAll(`[data-char="${CSS.escape(c)}"] .revise`).forEach(b=>b.classList.toggle('on',s.verdict==='revise'));
+  const badge=document.querySelector(`[data-char="${CSS.escape(c)}"] .badge`);
   badge.className='badge '+s.verdict; badge.textContent=s.verdict==='approved'?'Approved':s.verdict==='revise'?'Revise':'Not reviewed';
-  document.querySelectorAll(`[data-char="${c}"] textarea`).forEach(t=>{if(t!==document.activeElement)t.value=s.note||'';});}
+  document.querySelectorAll(`[data-char="${CSS.escape(c)}"] textarea`).forEach(t=>{if(t!==document.activeElement)t.value=s.note||'';});}
  countOnly();}
 function report(){return chars.map(c=>{const s=get(c);return `${c}: ${s.verdict==='approved'?'APPROVED':s.verdict==='revise'?'REVISE':'NOT REVIEWED'}`+(s.note?`\\n  ${s.note.replace(/\\n/g,'\\n  ')}`:'');}).join('\\n');}
 document.querySelectorAll('.approve').forEach(b=>b.onclick=()=>setVerdict(b.closest('[data-char]').dataset.char,'approved'));
 document.querySelectorAll('.revise').forEach(b=>b.onclick=()=>setVerdict(b.closest('[data-char]').dataset.char,'revise'));
 document.querySelectorAll('textarea').forEach(t=>t.oninput=()=>{setNote(t.closest('[data-char]').dataset.char,t.value);
- document.querySelectorAll(`[data-char="${t.closest('[data-char]').dataset.char}"] textarea`).forEach(o=>{if(o!==t)o.value=t.value;});});
-document.getElementById('copy').onclick=async()=>{await navigator.clipboard.writeText(report());document.getElementById('copy').textContent='Copied';setTimeout(()=>document.getElementById('copy').textContent='Copy results',1500);};
+ document.querySelectorAll(`[data-char="${CSS.escape(t.closest('[data-char]').dataset.char)}"] textarea`).forEach(o=>{if(o!==t)o.value=t.value;});});
+document.getElementById('copy').onclick=async()=>{const b=document.getElementById('copy'),txt=report();let ok=false;try{await navigator.clipboard.writeText(txt);ok=true;}catch(e){const a=document.createElement('textarea');a.value=txt;a.readOnly=true;document.body.appendChild(a);a.select();try{ok=document.execCommand('copy');}catch(e2){}if(ok)a.remove();else{a.style.cssText='position:fixed;inset:20% 10%;width:80%;height:50%;z-index:9';b.textContent='Copy failed: select all in the box and copy';return;}}b.textContent='Copied';setTimeout(()=>b.textContent='Copy results',1500);};
 let armed=false;document.getElementById('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Click again to clear all';setTimeout(()=>{armed=false;e.target.textContent='Clear all';},3000);return;}armed=false;e.target.textContent='Clear all';state={};save();};
 render();
 """
@@ -84,24 +85,36 @@ def main():
     cards, names = [], sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(SHEETS, "*.json")))
     if not names:
         sys.exit("no <Character>.json indexes; run angle_sheets.py first")
+    unreadable = []
     for character in names:
-        data = json.load(open(os.path.join(SHEETS, character + ".json"), encoding="utf-8"))
-        clips = data["clips"]
+        try:
+            with open(os.path.join(SHEETS, character + ".json"), encoding="utf-8-sig") as fh:
+                clips = json.load(fh)["clips"]
+            if not isinstance(clips, list):
+                raise ValueError('"clips" is not a list')
+        except (KeyError, TypeError, ValueError, OSError) as exc:   # the config can sit in this folder: not every .json is an index
+            print("SKIP %s.json: %s" % (character, exc), flush=True)
+            unreadable.append(character)
+            continue
+        cid = re.sub(r"[^A-Za-z0-9_-]", "_", character)
+        character_attr = html.escape(character, quote=True)
         frames = sum(c["frames"] for c in clips)
-        links = "".join(f'<a href="#{character}-{i}">{html.escape(c["clip"])} ({c["frames"]})</a>' for i, c in enumerate(clips))
+        links = "".join(f'<a href="#{cid}-{i}">{html.escape(c["clip"])} ({c["frames"]})</a>' for i, c in enumerate(clips))
         body = "".join(
-            f'<div class="clip" id="{character}-{i}"><h3>{html.escape(c["clip"])} <span class="muted">{c["frames"]} frames at {c["fps"]} per second</span></h3>'
+            f'<div class="clip" id="{cid}-{i}"><h3>{html.escape(c["clip"])} <span class="muted">{c["frames"]} frames at {c["fps"]} per second</span></h3>'
             f'<video src="{c["video"]}" controls loop muted autoplay playsinline preload="none"></video>'
             + "".join(f'<a href="{p}" target="_blank" title="Open full size"><img loading="lazy" src="{p}" alt="{html.escape(character)} {html.escape(c["clip"])}"></a>' for p in c["strips"]) + "</div>"
             for i, c in enumerate(clips))
         controls = ('<button class="approve">Approved</button> <button class="revise">Revise</button>'
                     '<textarea placeholder="What to revise (clip name and what is wrong)"></textarea>')
         cards.append(
-            f'<details class="card" data-char="{character}"><summary><b>{character}</b>'
+            f'<details class="card" data-char="{character_attr}"><summary><b>{character_attr}</b>'
             f'<span class="muted">{len(clips)} clips, {frames} frames</span><span class="badge">Not reviewed</span></summary>'
             f'<div class="bar">{controls}</div><div class="clips">{links}</div>{body}'
             f'<div class="bar" style="position:static">{controls}</div></details>')
         print(f"{character}: {len(clips)} clips, {frames} frames", flush=True)
+    if unreadable and not len(names) - len(unreadable):
+        sys.exit("no readable <Character>.json index in %s (skipped: %s)" % (SHEETS, ", ".join(unreadable)))
     page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>Animation angle sheets: review</title><style>{CSS}</style></head><body>'
             f'<header class="top"><h1>Animation angle sheets</h1><span id="count"></span>'
@@ -111,7 +124,9 @@ def main():
             f'Answers are saved in this browser as you go; press Copy results to paste them back.</p>{"".join(cards)}</main><script>{JS}</script></body></html>')
     with open(os.path.join(SHEETS, "review.html"), "w", encoding="utf-8") as fh:
         fh.write(page)
-    print("RESULT wrote", os.path.join(SHEETS, "review.html"), len(names), "characters")
+    print("RESULT wrote", os.path.join(SHEETS, "review.html"), len(names) - len(unreadable), "characters"
+          + (", skipped %d unreadable: %s" % (len(unreadable), ", ".join(unreadable)) if unreadable else ""))
+    sys.exit(1 if unreadable else 0)
 
 
 if __name__ == "__main__":

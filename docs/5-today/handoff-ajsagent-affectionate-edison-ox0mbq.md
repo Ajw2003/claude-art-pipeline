@@ -33,3 +33,5 @@ None opened.
 - Batch 14 plugin fixes: timeouts, PowerShell, run.sh messages, Stop cap, reviewer prompt. (verify.py: 145 checks)
 
 - CI installs numpy and Pillow, pins Python, .gitignore added and .pyc untracked. (verify.py: 145 checks)
+
+- run_all.py and review_page.py stop reporting success on typos, empty renders and failed pages. (verify.py: 147 checks)
