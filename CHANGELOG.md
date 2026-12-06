@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Opened pull request 21 into `AjsAgent/standalone` (the repo has no `main`) with the review fixes, and wrote `docs/5-today/handoff-review-fixes-remaining.md` for the work still open. Documentation only; `verify.py` still passes 165 of 165.
 - Added a whole-repo review report in `docs/qa/review-claude-art-pipeline-2026-12-06/` (`report.md`, with one file per batch under `parts/`). All 24 batches are reviewed; it proposes fixes and changes nothing in the plugin.
 - Fixed (review finding, highest priority): a SessionStart caused by `resume` or `compact` no longer wipes the session ledger in `plugins/art-pipeline/scripts/hook.py`, so an uncommitted approval and the record of models already made survive; `startup` and `clear` still begin fresh. New check in `verify.py` (130 checks).
 - Fixed (review finding, second priority): `approve.py grant` works on Linux and macOS. It opened `/dev/tty` with mode `r+`, which those systems refuse, so the human approval route always said "needs a real terminal"; it now opens the terminal for reading and writing separately. New check drives `grant` through a real pty (131 checks).
