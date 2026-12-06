@@ -275,8 +275,8 @@ def event_pre():
         fp = ti.get("file_path") or ti.get("notebook_path")
         if not isinstance(fp, str):
             return 0
-        absf = os.path.normpath(os.path.join(p.get("cwd") or os.getcwd(), fp))
-        reg = artlib.registry_dir()
+        absf = os.path.realpath(os.path.join(p.get("cwd") or os.getcwd(), fp))   # git reports the resolved root
+        reg = os.path.realpath(artlib.registry_dir())
         if absf == reg or absf.startswith(reg + os.sep):
             return deny("the session's repo list is kept by the plugin; it is not changed by hand.")
         info = _repo_of(absf)
@@ -302,8 +302,8 @@ def event_pre():
                 return deny("the review sheet for %s is missing or out of date; run approve.py check %s and show "
                             "the human the sheet before asking." % (sid, sid))
         return 0
-    absf = os.path.normpath(os.path.join(p.get("cwd") or os.getcwd(), ti.get("file_path") or ti.get("notebook_path")))
-    rel = os.path.relpath(absf, root).replace(os.sep, "/")
+    absf = os.path.realpath(os.path.join(p.get("cwd") or os.getcwd(), ti.get("file_path") or ti.get("notebook_path")))
+    rel = os.path.relpath(absf, os.path.realpath(root)).replace(os.sep, "/")
     if rel.startswith("../"):
         return 0
     if _protected(cfg, rel):

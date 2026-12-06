@@ -6,11 +6,11 @@ The whole-repo review on branch AjsAgent/focused-edison-2jh620 (report merged in
 
 ## Where it stands
 
-Four fixes are committed and pushed (the last two, the switch-file protection and the per-segment `git` guard, are in `hook.py`; `verify.py` passes 132 of 132). The first two: the session ledger survives `resume` and `compact` starts (`plugins/art-pipeline/scripts/hook.py`), and `approve.py grant` opens `/dev/tty` for read and write separately. `verify.py` passes 131 of 131 checks, including two new ones. `CHANGELOG.md` has a line for each.
+Five fixes are committed and pushed (the last two, the switch-file protection and the per-segment `git` guard, are in `hook.py`; `verify.py` passes 133 of 133). The first two: the session ledger survives `resume` and `compact` starts (`plugins/art-pipeline/scripts/hook.py`), and `approve.py grant` opens `/dev/tty` for read and write separately. `verify.py` passes 131 of 131 checks, including two new ones. `CHANGELOG.md` has a line for each.
 
 ## The next step
 
-Follow the batch 15 commit plan in the report: realpath handling for symlinked paths (`hook.py` around the `rel.startswith("../")` early return), then CRLF-safe approval hashes (`artlib.py` sha and `human_granted`), then the git-failure announcement.
+Follow the batch 15 commit plan in the report: CRLF-safe approval hashes (`artlib.py` sha and `human_granted`), then the git-failure announcement.
 
 ## What is unverified
 

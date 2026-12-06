@@ -638,6 +638,10 @@ try:
            "pre: a command run from outside the repo (cd into it, or an absolute path) is judged by that repo's rules")
     report(pre_from(elsewhere, "Write", {"file_path": os.path.join(d, "Assets/Other/x.anim")}) == "deny",
            "pre: a Write to an art file in another repo than the working directory is gated by that repo")
+    if os.name != "nt":
+        link = os.path.join(elsewhere, "repo-link"); os.symlink(d, link)
+        report(pre_from(link, "Write", {"file_path": ".art-pipeline.json"}) == "deny",
+               "pre: a working directory that is a symlink to the repo gets the same protection as the real path")
     cmd = "cd %s && mkdir -p Assets/Audio && echo boom > Assets/Audio/sneak.wav" % fd
     subprocess.run([shutil.which("bash") or "sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     rc, out, _ = hook("after", d, {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": elsewhere})
