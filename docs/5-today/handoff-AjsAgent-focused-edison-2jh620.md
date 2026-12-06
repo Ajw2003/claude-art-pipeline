@@ -6,11 +6,11 @@ The user asked for a project-wide critique of this repo with proposed changes an
 
 ## Where it stands
 
-Batches 1 to 13 are reviewed and saved as one file each in `docs/qa/review-claude-art-pipeline-2026-12-06/parts/` (batches 1 to 4 are in `report.md`). Batch 14 (plugin manifest, hooks, reviewer agent) was running in the background. Batches 15 to 24 (the rest of `plugins/` and `CHANGELOG.md` with `README.md`) have not started. Nothing in the repo was fixed. Running `verify.py` during review left three tracked `.pyc` files modified; they are not part of this work and should not be committed.
+Batches 1 to 15 are reviewed and saved as one file each in `docs/qa/review-claude-art-pipeline-2026-12-06/parts/` (batches 1 to 4 are in `report.md`). Batch 16 (skill docs and scripts under `plugins/`) was running in the background. Batches 17 to 24 (the rest of `plugins/` and `CHANGELOG.md` with `README.md`) have not started. The strongest findings so far are in batches 14 and 15: the art gate's ledger is wiped on compaction or resume, `approve.py grant` cannot open a terminal on Linux or macOS, and the agent can switch the gate off by writing a settings file. Nothing in the repo was fixed. Running `verify.py` during review left three tracked `.pyc` files modified; they are not part of this work and should not be committed.
 
 ## The next step
 
-Finish batches 14 to 24 one at a time with the same prompt style, save each to `parts/batch-NN.md`, then join `report.md` and the parts in order and send the user a short verdict: finding counts, the top three findings and the report path. The batch list is regenerated with `python3 <plugin>/scripts/review_plan.py batches` (the saved copy lived in a scratchpad that may be gone).
+Finish batches 16 to 24 one at a time with the same prompt style, save each to `parts/batch-NN.md`, then join `report.md` and the parts in order and send the user a short verdict: finding counts, the top three findings and the report path. The batch list is regenerated with `python3 <plugin>/scripts/review_plan.py batches` (the saved copy lived in a scratchpad that may be gone).
 
 ## What is unverified
 
