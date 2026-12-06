@@ -231,6 +231,42 @@ def read_json(fh):
     return value
 
 
+class locked:
+    """`with locked(path):` around a load-change-save of one ledger, so two hooks running at once (a burst of Reads)
+    do not each save over the other's change. A lock file made with O_EXCL; one older than STALE seconds, left by a
+    killed hook, is taken over. After 5 s of waiting it carries on unlocked rather than hold up a tool call."""
+    STALE, WAIT = 10.0, 5.0
+
+    def __init__(self, path):
+        self.lock, self.held = path + ".lock", False
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.lock) or ".", exist_ok=True)
+        deadline = time.time() + self.WAIT
+        while True:
+            try:
+                os.close(os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                self.held = True
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.lock) > self.STALE:
+                        os.remove(self.lock)
+                        continue
+                except OSError:
+                    continue
+                if time.time() > deadline:
+                    return self
+                time.sleep(0.01)
+
+    def __exit__(self, *exc):
+        if self.held:
+            try:
+                os.remove(self.lock)
+            except OSError:
+                pass
+
+
 def write_json_atomic(path, text):
     """Writes the whole file or none of it: a temp file in the same folder, then a rename, so a reader or a second
     writer never meets a half-written or interleaved file."""
@@ -238,7 +274,14 @@ def write_json_atomic(path, text):
     tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    for attempt in range(5):   # Windows refuses a rename onto a file another process has open for a moment
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
 
 
 def registry_dir():
@@ -1025,6 +1068,11 @@ def run_part(cmd):
     quoted text (commit messages, -c programs) is dropped, the command is split at ; & | && || and new
     lines, and parts whose program only reads (git, cat, grep, sed, ls...) are left out. `git add
     Tools/ArtForge/attack.py` named a build tool and was charged as a build."""
+    # text a shell is told to run (bash -c "...", eval "...") is a command in its own right: look inside it too
+    inner = []
+    for m in re.finditer(r"\b(?:bash|sh|zsh|dash|eval)\b(?:\s+-\w*c\w*)?\s+(?:\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)')", cmd):
+        inner.append(m.group(1) if m.group(1) is not None else m.group(2))
+    extra = " ; ".join(x for x in (run_part(i) for i in inner) if x)
     # a quoted single word (a path) stays; quoted text with spaces (a message, a -c program) goes
     s = re.sub(r"'([^']*)'|\"((?:[^\"\\\\]|\\\\.)*)\"",
                lambda m: " " if re.search(r"\s", m.group(1) if m.group(1) is not None else m.group(2))
@@ -1034,9 +1082,12 @@ def run_part(cmd):
         toks = seg.split()
         while toks and (re.match(r"^\w+=", toks[0]) or toks[0] in WRAPPERS or re.match(r"^-|^\d+[smh]?$", toks[0])):
             toks = toks[1:]
-        if toks and os.path.basename(toks[0]) not in READ_ONLY:
+        prog = os.path.basename(toks[0]) if toks else ""
+        runs_other = prog == "xargs" or (prog == "find" and any(t in ("-exec", "-execdir", "-ok") for t in toks)) \
+            or (prog in ("sed", "awk") and any(t.startswith("-i") or "system(" in t for t in toks))
+        if toks and (prog not in READ_ONLY or runs_other):
             keep.append(" ".join(toks))
-    return " ; ".join(keep)
+    return " ; ".join(keep + ([extra] if extra else []))
 
 
 def cmd_words(cmd, patterns):

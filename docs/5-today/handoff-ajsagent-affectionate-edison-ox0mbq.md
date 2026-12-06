@@ -43,3 +43,5 @@ None opened.
 - Model-build scripts stop mixing old and new views; rest-pose gate refuses 0 compared bones. (verify.py: 155 checks)
 
 - Rest-pose gate refuses a loosened --max-deg. (verify.py: 156 checks)
+
+- Ledger lock for Read bursts; quoted-shell producers refused (review 11, 12). (verify.py: 158 checks)

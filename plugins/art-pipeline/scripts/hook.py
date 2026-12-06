@@ -109,10 +109,11 @@ def event_seen():
     if not info:
         return 0
     path = artlib.ledger_path(info[1], p.get("session_id"))
-    led = artlib.load_ledger(path)
     base = p.get("cwd") or os.getcwd()
-    led["seen"].append({"path": os.path.normpath(os.path.join(base, fp)), "t": artlib.now()})
-    artlib.save_ledger(path, led)
+    with artlib.locked(path):   # a burst of Reads must each be recorded
+        led = artlib.load_ledger(path)
+        led["seen"].append({"path": os.path.realpath(os.path.join(base, fp)), "t": artlib.now()})
+        artlib.save_ledger(path, led)
     return 0
 
 

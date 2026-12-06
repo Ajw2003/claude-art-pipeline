@@ -164,6 +164,26 @@ try:
     report(kept and json.load(open(led))["granted"] == [],
            "start with source compact keeps the ledger (grant survives); source clear resets it")
 
+    # 3b2 a burst of Reads at once: every one is recorded (review finding 11)
+    db = mkrepo(art=False); hook("start", db)
+    procs = []
+    for i in range(30):
+        pl = json.dumps({"session_id": "s1", "cwd": db, "tool_input": {"file_path": os.path.join(db, "v%02d.png" % i)}})
+        procs.append(subprocess.Popen([sys.executable, HOOK, "seen"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        procs[-1].stdin.write(pl.encode()); procs[-1].stdin.close()
+    for pr in procs:
+        pr.wait()
+    got = len(json.load(open(os.path.join(db, ".git", "art-pipeline", "s1.json")))["seen"])
+    report(got == 30, "30 Reads recorded at the same moment are all kept (%d of 30)" % got)
+
+    # 3b3 a producer run inside a quoted shell or find/xargs is still a producer (review finding 12)
+    dq = mkrepo(art=False, prod=True); hook("start", dq)
+    quoted = [pre_ for pre_ in ("blender -b -P gen.py", 'bash -c "blender -b -P gen.py"', "sh -c 'blender -b -P gen.py'",
+                                "find . -name x -exec blender -b -P gen.py {} +", "ls | xargs blender -b")]
+    got = [json.loads(hook("pre", dq, {"tool_name": "Bash", "tool_input": {"command": c}})[1] or "{}").get("hookSpecificOutput", {}).get("permissionDecision")
+           for c in quoted]
+    report(got == ["deny"] * 5, "a producer command hidden in bash -c, sh -c, find -exec or xargs is refused like a bare one: %s" % got)
+
     # 3c config and glob edge cases (review findings 7, 13, 21)
     A = hm.artlib
     c0 = A.load_config(tempfile.gettempdir() + "/art-pipeline-no-config")   # defaults: no .art-pipeline.json there
