@@ -69,3 +69,5 @@ None opened.
 - review.py --seen-file and reviewer-agent page. (verify.py: 165 checks)
 
 - verify.py timing and fail-open guards. (verify.py: 165 checks)
+
+- frame_sheet_pages exit codes and stale page note. (verify.py: 165 checks)

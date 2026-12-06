@@ -41,7 +41,7 @@ python3 scripts/frame_sheet_pages.py pages <dir>    # overview pages for many mo
 python3 scripts/frame_sheet_pages.py probes <dir>   # bone gap and prop direction, Unity beside Blender
 ```
 
-Pass absolute paths to Blender. `compare` prints a `RESULT` line per row and overall, and exits 1 on a fail.
+Pass absolute paths to Blender. `compare` prints a `RESULT` line per row and overall. It exits 1 when a row fails and 2 when it could not run (a missing sheet, mismatched sheets).
 
 4. **Look.** Open both sheets and the compare pages with Read. A score is evidence, not a verdict.
 5. **Record it** when the art-pipeline gate is on (`review.py frames ... --unity-sheet --blender-sheet --rest-pose`,
@@ -54,6 +54,7 @@ Pass absolute paths to Blender. `compare` prints a `RESULT` line per row and ove
   yaws, framing, background, ambient and two directional lights. Change it there, never in a renderer.
 - **`--match`.** Blender takes the Unity sheet's framing height, row order and loop flags.
 - **Whole keys.** Both sample every moment on a whole key; between keys each engine interpolates its own way.
+- **Pivot at the feet.** Both renderers aim the camera half the model height above the origin, so a model whose pivot is at its centre is framed half out of the picture.
 - **Same look.** Blender uses EEVEE, the Standard view transform, suns at Unity's intensity with no shadows, and the
   ambient as the world colour. Metals still shine in Unity (it reflects its sky); silhouettes are what is scored.
 - **Score.** Each cell scores the share of each silhouette within 2 px of the other (the lower of the two). Matched
