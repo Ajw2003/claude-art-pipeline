@@ -189,6 +189,14 @@ def _protected(cfg, rel):
         artlib._under(rel, cfg["approval_dir"])
 
 
+def _guarded_segment(cfg, seg):
+    """True if one part of a shell command names a protected file and is not a plain git command: git may
+    stage or commit them, but `git status && echo x > .art-pipeline.json` is judged part by part."""
+    if not (re.search(BASH_GUARDED, seg) or cfg["approval_dir"].strip("/") in seg):
+        return False
+    return not (seg.lstrip().startswith("git ") and ">" not in seg)
+
+
 def _sheet_ok(root, cfg, sid):
     """The spec is complete and its sheet on disk is exactly what it renders to now."""
     spec, probs = artlib.validate_spec(root, cfg, sid)
@@ -316,8 +324,7 @@ def bash_pre(root, gitdir, p, cmd):
     cfg = artlib.load_config(root)
     path = artlib.ledger_path(gitdir, p.get("session_id"))
     led = artlib.load_ledger(path)
-    if not cmd.lstrip().startswith("git ") and (
-            re.search(BASH_GUARDED, cmd) or cfg["approval_dir"].strip("/") in cmd):
+    if any(_guarded_segment(cfg, seg) for seg in re.split(r"&&|\|\||[;&|\n]", cmd)):
         return ("%s, .art-pipeline.json, the plugin settings and the session ledger are changed only by "
                 "a human grant or the human; read them with Read, commit them with git." % cfg["approval_dir"])
     if artlib.unattended(root):
