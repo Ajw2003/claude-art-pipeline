@@ -94,6 +94,26 @@ licence). Record the licence in `source` when it is not public domain.
 For motion, a mocap take or a video is the best reference; a still plate fixes the key poses. Save
 the frames you take key poses from as images, so they show on the sheet and can be compared.
 
+## Addendum: generated reference
+
+Beside the real-world reference, a part may also carry reference generated from a text prompt, one
+image per view the asset needs (front, back, left, right, three-quarter, top) and one per key pose.
+Every visual part still needs at least one real-world image; generated images never stand alone, and
+sound cannot be generated. The pipeline's own renders and concept sheets still do not count.
+
+A generated entry has `source` starting `generated: ` and then the model's name, and the image has
+its prompt saved beside it as `<image>.prompt.txt`. The check refuses a generated entry with no
+prompt file, and the review sheet marks it GENERATED. Make them with:
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/generate_reference.py" --subject "<what the asset is>" \
+  --out docs/art/reference/<id> --pose aim="<pose as seen in the real reference>" \
+  --spec <id> --item "<item name>" --part <part>
+```
+
+It reads `GEMINI_API_KEY` (never written to disk), saves each image at 1024 px on the long side,
+and appends the entries to the named part. `--dry-run` writes only the prompt files.
+
 ## What an approval unlocks
 
 For each item, once the human approves and one of that item's reference images has been opened:

@@ -736,6 +736,23 @@ def approval_path(root, cfg, sid):
     return os.path.join(root, cfg["approval_dir"], sid + ".json")
 
 
+GENERATED = "generated:"   # a reference whose source starts with this was made from a text prompt
+
+
+def is_generated(ref):
+    src = ref.get("source") if isinstance(ref, dict) else None
+    return isinstance(src, str) and src.strip().lower().startswith(GENERATED)
+
+
+def prompt_file(f):
+    return f + ".prompt.txt"
+
+
+def _prompt_ok(root, f):
+    p = os.path.join(root, prompt_file(f))
+    return os.path.isfile(p) and os.path.getsize(p) > 0
+
+
 def _text(v, lo, hi=10 ** 6):
     return isinstance(v, str) and lo <= len(v.strip()) <= hi
 
@@ -752,9 +769,9 @@ def _check_part(root, cfg, where, kind, part, probs):
     part = part if isinstance(part, dict) else {}
     w = "%s %s" % (where, kind)
     refs = part.get("references")
-    files = []
+    files, real = [], []
     if not isinstance(refs, list) or not refs:
-        probs.append("%s: needs real-world references [{file, source, shows}]" % w)
+        probs.append("%s: needs references, real-world or generated [{file, source, shows}]" % w)
         refs = []
     for i, r in enumerate(refs):
         r = r if isinstance(r, dict) else {}
@@ -767,14 +784,23 @@ def _check_part(root, cfg, where, kind, part, probs):
             probs.append("%s: reference %s cannot be shown on the review sheet; use %s" % (w, f, ", ".join(IMG_EXT + AUDIO_EXT + VIDEO_EXT)))
         else:
             files.append(f)
+            if not is_generated(r):
+                real.append(f)
+            elif kind in AUDIO_KINDS:
+                probs.append("%s: reference %s cannot be generated; only images can" % (w, f))
+            elif not _text(r["source"].strip()[len(GENERATED):], 3):
+                probs.append("%s: reference %d source must name the generator after \"generated:\"" % (w, i + 1))
+            elif not _prompt_ok(root, f):
+                probs.append("%s: generated reference %s needs its prompt file %s" % (w, f, prompt_file(f)))
         if not _text(r.get("source"), 10):
             probs.append("%s: reference %d needs \"source\", a URL or citation (>= 10 chars)" % (w, i + 1))
         if not _text(r.get("shows"), 10, LIMITS["shows"]):
             probs.append("%s: reference %d needs \"shows\", what to take from it (10-%d chars)" % (w, i + 1, LIMITS["shows"]))
     want = AUDIO_EXT if kind in AUDIO_KINDS else IMG_EXT
-    if refs and not any(f.lower().endswith(want) for f in files):
-        probs.append("%s: needs at least one %s reference (%s)" % (
-            w, "audio" if kind in AUDIO_KINDS else "image", "/".join(want)))
+    if refs and not any(f.lower().endswith(want) for f in real):
+        probs.append("%s: needs at least one real-world %s reference (%s)%s" % (
+            w, "audio" if kind in AUDIO_KINDS else "image", "/".join(want),
+            ", beside any generated ones" if len(real) < len(files) else ""))
     checks = part.get("check")
     if not isinstance(checks, list) or not 1 <= len(checks) <= MAX_CHECKS or \
             not all(_text(c, 10, LIMITS["check"]) for c in checks):

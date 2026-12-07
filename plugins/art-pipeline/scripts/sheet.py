@@ -35,7 +35,7 @@ figure{margin:0;display:grid;gap:6px;align-content:start}
 figure img,figure video{width:100%;height:min(380px,70vw);object-fit:contain;background:var(--bg);border-radius:6px}
 figure audio{width:100%}
 figcaption{font-size:15px}
-.src{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.src{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.gen{font-size:11px;font-weight:700;letter-spacing:.06em;padding:1px 6px;border-radius:3px;border:1px solid currentColor}
 .poses{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .pose{display:grid;gap:4px;font-size:14px}
 .pose img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--bg)}
@@ -88,8 +88,9 @@ def render(root, cfg, sid, spec):
             part = parts[kind]
             out.append('<div class="part"><h3>%s</h3><div class="refs">' % LABEL[kind])
             for r in part["references"]:
-                out.append('<figure>%s<figcaption>%s</figcaption><div class="src">%s</div></figure>'
-                           % (_media(root, r["file"], total), e(r["shows"]), e(r["source"])))
+                badge = '<span class="gen">GENERATED</span> ' if artlib.is_generated(r) else ""
+                out.append('<figure>%s<figcaption>%s%s</figcaption><div class="src">%s</div></figure>'
+                           % (_media(root, r["file"], total), badge, e(r["shows"]), e(r["source"])))
             out.append('</div>')
             if part.get("key_poses"):
                 out.append('<div class="poses">')

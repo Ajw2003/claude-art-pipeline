@@ -59,6 +59,8 @@ Nobody is there, so every "ask the human", "the human approves" and "show the hu
    (`docs/art/approvals/<id>.json`, which you commit). A human at a terminal can approve with the
    script's grant command instead. Approval files and `.art-pipeline.json` cannot be written by
    your tools.
+   Generated views of the asset may sit beside the real reference (never instead of it): see
+   "Addendum: generated reference" in `references/spec-template.md` and `scripts/generate_reference.py`.
    If the reference cannot be fetched (a blocked host), stop and ask the human for it; never
    substitute your own drawing or reasoning.
 3. **Respect the build budget.** Each approved item allows `iterations` build or render runs

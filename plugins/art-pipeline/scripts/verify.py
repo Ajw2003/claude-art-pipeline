@@ -473,7 +473,7 @@ def _checks():
     bad["parts"]["model"]["references"] = []
     make_spec(d, items=[bad])
     rc2, _, err2 = check(d)
-    report(rc == 1 and "no spec" in err and rc2 == 1 and "Musketeer model: needs real-world references" in err2
+    report(rc == 1 and "no spec" in err and rc2 == 1 and "Musketeer model: needs references" in err2
            and "Musketeer animation: needs \"key_poses\"" in err2,
            "check refuses a missing spec, and names the item and part that lack reference or key poses")
     bad = item("Musketeer", ["x/*"], sound=True)
@@ -481,8 +481,38 @@ def _checks():
     bad["parts"]["model"]["check"] = ["a check that runs on far too long " * 5]
     make_spec(d, items=[bad])
     _, _, err = check(d)
-    report("Musketeer sfx: needs at least one audio reference" in err and "10-100 chars" in err,
+    report("Musketeer sfx: needs at least one real-world audio reference" in err and "10-100 chars" in err,
            "check: a sound needs an audio reference, and every text has a length limit")
+
+    gref = "%s/musketeer-front.png" % REF
+    write(d, gref, "generated front view")
+    gen = item("Musketeer", ["x/*"])
+    real_ref = gen["parts"]["model"]["references"][0]
+    gen["parts"]["model"]["references"] = [{"file": gref, "source": "generated: gemini-test",
+                                            "shows": "front view of a musketeer"}]
+    make_spec(d, items=[gen])
+    _, _, err = check(d)
+    report("needs at least one real-world image reference (.png/.jpg/.jpeg/.webp), beside any generated ones" in err
+           and "needs its prompt file %s.prompt.txt" % gref in err,
+           "check: generated reference alone is refused, and so is one with no prompt file")
+    write(d, gref + ".prompt.txt", "a musketeer, front view, plain background")
+    gen["parts"]["model"]["references"].append(real_ref)
+    make_spec(d, items=[gen])
+    rc, out, err = check(d)
+    sheet_text = open(os.path.join(d, "docs/art/specs/powder.sheet.html"), encoding="utf-8").read()
+    report(rc == 0 and "GENERATED" in sheet_text,
+           "check: generated reference with its prompt file and a real image passes, and the sheet badges it")
+    gen["parts"]["model"]["references"][0]["source"] = "generated:"
+    make_spec(d, items=[gen])
+    _, _, err = check(d)
+    report("source must name the generator" in err, "check: a bare \"generated:\" source is refused")
+    gr = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generate_reference.py")
+    rc, out, err = run([sys.executable, gr, "--subject", "a musketeer", "--out", REF + "/gen", "--views", "front,top",
+                        "--pose", "aim=barrel in the fork", "--dry-run"], cwd=d)
+    entries = json.loads(out[out.index("["):]) if rc == 0 else []
+    report(rc == 0 and len(entries) == 3 and all(e["source"].startswith("generated: ") for e in entries)
+           and all(os.path.getsize(os.path.join(d, e["file"] + ".prompt.txt")) > 0 for e in entries),
+           "generate_reference: a dry run writes one prompt file per view and pose, and prints generated entries")
 
     make_spec(d, items=[item("Musketeer", ["Assets/Anim/musk*"], ["musketeer"], sound=True),
                    item("Pikeman", ["Assets/Anim/pike*"], ["pikeman"])])
