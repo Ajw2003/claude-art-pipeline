@@ -1,6 +1,6 @@
 # art-pipeline
 
-STATUS: v0.11 (see `CHANGELOG.md`). A Claude Code plugin, split out of
+STATUS: v0.12 (see `CHANGELOG.md`). A Claude Code plugin, split out of
 [Ajw2003/AjsClaudeCodeTools](https://github.com/Ajw2003/AjsClaudeCodeTools) (same shape as its
 `house-rules` plugin: one `run.sh` shim, stdlib-only Python). Makes game art by code - models, animation, VFX, SFX, music, textures, sprites, UI art - and
 makes nothing until a human has approved a spec with real-world reference, then never calls a model
@@ -25,7 +25,7 @@ repo-relative paths in this file (`scripts/review.py`) are `${CLAUDE_PLUGIN_ROOT
 session. For a command you type yourself (`approve.py grant`), find the folder with `claude plugin list`, or look
 under `~/.claude/plugins/cache/claude-art-pipeline/art-pipeline/<version>/scripts/`.
 
-**What is installed.** One agent and eight skills, all under `plugins/art-pipeline/`:
+**What is installed.** One agent, nine skills and four slash commands, all under `plugins/art-pipeline/`:
 
 | Name | What it is for |
 |---|---|
@@ -38,6 +38,7 @@ under `~/.claude/plugins/cache/claude-art-pipeline/art-pipeline/<version>/script
 | `frame-sheet-compare` | Unity and Blender frame sheets and the overlap comparison. |
 | `angle-review-sheets` | Four-angle sheets and videos of every clip, and a review page. |
 | `reviewer-agent` | How to spawn the reviewer and record its verdict. |
+| `forma` | Rigid props and set pieces from a committed [Forma](https://github.com/wrong-nebula/forma) script (no Blender needed), through the same gates. |
 
 ## Use
 
@@ -48,6 +49,29 @@ In any Claude Code session, type
 or just ask for a model, character or prop - the skill also loads on its own when the request
 fits. The renders it uses need Blender's Python module; the skill's
 `skills/model-build/scripts/setup_bpy.sh` installs it into a private virtual environment (`sh "${CLAUDE_PLUGIN_ROOT}/skills/model-build/scripts/setup_bpy.sh"`). The review gate (below) is always on once installed.
+
+## Forma: rigid props from a script
+
+[Forma](https://github.com/wrong-nebula/forma) is a small headless 3D engine for AI agents: a short
+text script becomes a watertight solid and exports `.glb`, `.obj`, `.stl`, `.3mf` and `.step`, with a
+four-view preview PNG, in milliseconds and with no Blender install. Use it for crates, doors, walls,
+machine parts and other things with no skeleton; characters and creatures stay on `model-build`. The
+`forma` skill is the whole method, and the script is the blueprint, so a model is rebuilt by running it.
+
+| Command | Does |
+|---|---|
+| `/art-pipeline:forma-setup` | One-time preflight: Node, the Forma package, a test model, the gate. Changes nothing. |
+| `/art-pipeline:forma <what to make>` | The skill: the full loop from approved spec to recorded look. |
+| `/art-pipeline:forma-check <blueprint>` | Dry run: watertight, size, volume and lint. Writes nothing, costs no budget. |
+| `/art-pipeline:forma-build <blueprint>` | The charged build: export, preview sheet, look beside the concept, record. |
+| `/art-pipeline:forma-export <blueprint> <formats>` | `glb`, `obj`, `stl`, `3mf`, `step` or an `svg` drawing of a reviewed model. |
+
+**Needs:** Node.js, so that `npx -y forma-3d` can fetch it on first use. Nothing is installed by
+hand. **How the gates see it:** a `forma eval` that writes a file is a build, charged to the spec item
+whose `match` word is in the command; `forma spec`, `forma lint` and a dry run are free. Blueprints live
+in `Tools/Forma/<name>.forma`. Forma's MCP server is not wired in, because the hooks cannot see MCP
+tools; add it for exploring with `claude mcp add forma -- npx -y -p forma-3d forma-3d-mcp`. The three
+source documents are kept whole in `skills/forma/references/upstream/`.
 
 ## The approval gate: nothing is made without reference and a human's approval
 
@@ -78,7 +102,7 @@ What counts as art: `production_paths` (default: models, audio, `*.anim`, `*.bvh
 materials, layered image files, and anything under folders named art, audio, sound(s), sfx, music,
 textures, sprites, icons, vfx, particles, shaders, materials, animations, models or fonts), minus
 `production_exclude` (default `*.meta`, `docs/*`). Build commands: `producer_commands`, a list of
-regular expressions (default: `blender`). The spec, reference, approval and review folders are
+regular expressions (default: `blender`, and `forma eval` when it writes a file with `--out`, `--render` or `--draw`). The spec, reference, approval and review folders are
 never art. The Stop gate also blocks on any changed art file no usable approval covers, and on any
 approval file no human grant wrote; that block is never released by the loop guard.
 
@@ -159,7 +183,7 @@ Override per project with `.art-pipeline.json` at the repo root:
 | `review_dir` | text | `docs/art/reviews` |
 | `production_paths` | list of globs (a glob with `/` also matches at the repo root) | models, audio, `*.anim`, `*.bvh`, shaders, materials, layered images, and art folders |
 | `production_exclude` | list of globs | `*.meta`, `docs/*` |
-| `producer_commands` | list of regular expressions | `blender` |
+| `producer_commands` | list of regular expressions | `blender`, and `forma eval` with `--out`, `--render` or `--draw` |
 | `source_paths` | list of globs | code and data files |
 | `checks` | list of `{command, pass, fail}` (regular expressions) | none |
 | `gated_commands` | list of regular expressions | none |

@@ -1306,6 +1306,44 @@ def _checks():
     rc, out, _ = hook("gate", d, session="oldled")
     report("art/own.fbx" in out and "art/merged.fbx" not in out,
            "gate: a ledger from before `began` existed still leaves merged-in art out and lists the session's own commit")
+    # Forma: `forma eval` that writes a file is a build tool; spec, lint, inspect and a dry run are not.
+    d = mkrepo(art=False, prod=True); hook("start", d)
+    FORMA = "npx -y forma-3d eval --strict --critique --scene Tools/Forma/lantern.forma"
+    build = FORMA + " --out Assets/Models/lantern.glb --render docs/art/sheets/lantern.png"
+    dry = [FORMA, "npx -y forma-3d spec", "npx -y forma-3d lint --json Tools/Forma/lantern.forma",
+           "npx -y forma-3d inspect Assets/Models/lantern.glb",
+           "npx -y forma-3d eval --strict --critique <<'EOF'\nsmoke = box(1, 1, 1)\nEOF"]
+    report(all(pre(d, "Bash", {"command": c})[0] is None for c in dry),
+           "forma: spec, lint, inspect and an eval with no --out, --render or --draw are never refused")
+    dec, why = pre(d, "Bash", {"command": build})
+    report(dec == "deny" and "names no approved item" in why, "forma: an eval that writes a file with no approval is refused")
+    make_spec(d, items=[item("Lantern", ["Assets/Models/lantern*", "Tools/Forma/lantern.forma"], ["lantern"])])
+    ask(d)
+    dec, why = pre(d, "Bash", {"command": build})
+    look(d, "lantern")
+    dec2, _ = pre(d, "Bash", {"command": build})
+    report(dec == "deny" and "reference image of Lantern" in why and dec2 is None,
+           "forma: a build waits for one of the item's reference images to be opened, then runs")
+    dec3, _ = pre(d, "Bash", {"command": "npx -y forma-3d eval --strict --scene Tools/Forma/lantern.forma --draw docs/art/sheets/l.svg"})
+    dec4, why4 = pre(d, "Bash", {"command": "forma eval --scene --out Assets/Models/lantern.glb <<'EOF'\nbox(1, 1, 1)\nEOF"})
+    report(dec3 is None and dec4 == "deny" and "used all 2 builds" in why4,
+           "forma: --draw and a here-document build each spend a build, and the budget of 2 runs out")
+    report(all(pre(d, "Bash", {"command": c})[0] is None for c in dry),
+           "forma: dry runs still work after the build budget is spent")
+
+    # Forma skill and commands: the files the front door points at exist and have what Claude Code reads.
+    pdir = os.path.join(HERE, "..")
+    cmds = sorted(glob.glob(os.path.join(pdir, "commands", "forma-*.md")))
+    report([os.path.basename(c) for c in cmds] == ["forma-build.md", "forma-check.md", "forma-export.md", "forma-setup.md"]
+           and all(re.match(r"---\ndescription: \S", open(c, encoding="utf-8").read()) for c in cmds),
+           "forma: the four slash commands exist and each starts with a description")
+    fdir = os.path.join(pdir, "skills", "forma")
+    ftext = open(os.path.join(fdir, "SKILL.md"), encoding="utf-8").read()
+    refs = re.findall(r"`(references/[\w./-]+\.\w+)`", ftext) + ["references/upstream/AGENTS.md",
+            "references/upstream/SKILL.md.txt", "references/upstream/llms.txt"]
+    report(ftext.startswith("---\nname: forma\ndescription: ") and len(refs) >= 5
+           and all(os.path.isfile(os.path.join(fdir, r)) for r in refs),
+           "forma: the skill has its name and description and every reference it names exists")
 
 def run_sections():
     import inspect

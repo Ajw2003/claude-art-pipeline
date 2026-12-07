@@ -1,5 +1,12 @@
 # Decisions
 
+## 2026-12-07: Forma is a gated build tool run through Bash, not an MCP server
+
+- **Decision:** `forma eval` counts as a build only when it writes a file (`--out`, `--render`, `--draw`); `forma spec`, `lint`, `inspect` and a dry `eval` are free. Forma's MCP server is documented as optional and is not shipped in a `.mcp.json`. Blueprints live in `Tools/Forma/<name>.forma`, outside the art folders.
+- **Why:** a producer command that names no approved item is refused, so a blanket `forma` rule would block `forma spec` and spend budget on every dry run. The hooks watch Bash and PowerShell only, so an MCP `export` would write `.glb` files the approval gate never sees (a known gap in `README.md`).
+- **Limit:** `forma render` and `forma draw` as separate subcommands are not matched, because their syntax is not in the supplied documents; `after` still puts back any art they write with no approval. Forma has no skeleton, so characters stay on `model-build`.
+- **Approved:** not yet; decided by the agent on 2026-12-07 from aj's request to bake Forma into the workflow, for aj to confirm or reverse.
+
 ## 2026-11-24: reviewer verdicts need no Read, but still need an unchanged sheet
 
 - **Decision:** `review.py record`, `clip` and `frames` get an optional `--reviewer NAME`. A record that carries a reviewer name does not need the sheet to have been opened (Read) in the current session. Every other gate check stays: pass verdict, record newer than the change, sheet exists, and the sheet's current sha256 equals the one recorded.

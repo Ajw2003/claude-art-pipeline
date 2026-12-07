@@ -1,7 +1,7 @@
 {
   "name": "art-pipeline",
   "description": "Make game art by code - models, animation, VFX, SFX, music, textures, sprites, UI art. Nothing is made until a human approves a spec with real-world reference, each approval has a build budget, and a model is not done until it is looked at beside its concept. Hooks check all three; the Stop gate releases after three identical blocks.",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "repository": "https://github.com/Ajw2003/claude-art-pipeline",
   "keywords": ["art", "game-art", "review", "approval", "hooks"],
   "author": {
