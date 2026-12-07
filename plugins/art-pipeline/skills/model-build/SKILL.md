@@ -17,7 +17,8 @@ newer than the model, opened in this session, with a written verdict.
 A blueprint per asset, in code: a list of parts (lathe, loft, sweep, tube, prism, box...) each with
 a material family and, for rigged assets, a bone. This plugin ships no generator and no validator:
 the project supplies its own (anything that builds the mesh and exports FBX, glTF or `.blend`), and
-`scripts/render_views.py` only renders what it produces. A project validator should check: closed and
+`scripts/render_views.py` only renders what it produces. For rigid props with no skeleton, Forma is a
+ready generator: see `../forma/SKILL.md`; its `.glb` can still be rendered here for the concept-beside sheet. A project validator should check: closed and
 manifold, consistent winding, UVs in 0-1, one material slot, identity transforms, grounded, under
 the triangle budget, the height or bbox within tolerance of the spec, and (rigged) every vertex
 weighted, at most 4 influences, weights summing to 1.

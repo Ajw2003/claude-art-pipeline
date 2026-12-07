@@ -39,6 +39,7 @@ Stage 3 (asset data) is part of stage 2: reference, concept and spec go to the h
 |---|---|---|
 | 0 to 3, 8 | `../art-brief-spec/SKILL.md` | protect the work, brief, reference, spec and approval, build budget, docs agree, commit; unattended runs |
 | 4 | `../model-build/SKILL.md` | Blender as a Python module, blueprints, the review sheet, the look |
+| 4 | `../forma/SKILL.md` | rigid props and set pieces from a committed Forma script, no Blender needed (`/art-pipeline:forma`) |
 | 5, 6 | `../rig-and-clips/SKILL.md` | rig, pose test, clips from reference, the mandatory frame sheets |
 | 7 | `../engine-import/SKILL.md` | the Unity importer pattern, generated animator, the check in the engine |
 
@@ -54,7 +55,9 @@ Helpers any stage calls:
 
 1. Read the project's own art docs, scale doc and any existing forge, then extend them.
 2. No approved spec for the asset yet: `art-brief-spec`.
-3. Spec approved, nothing built: `model-build`, then `rig-and-clips`, then `engine-import`.
+3. Spec approved, nothing built: `model-build`, then `rig-and-clips`, then `engine-import`. A rigid prop
+   with no skeleton (crate, lantern, door, wall, machine part) goes to `forma` instead of `model-build`,
+   then straight to `engine-import`; a character or creature stays on `model-build`.
 4. Something made and not yet looked at: open the sheet, or hand it to `reviewer-agent`.
 5. Engine work you cannot run here is UNTESTED, said plainly, with the exact menu item or command
    the user runs and what they should see.

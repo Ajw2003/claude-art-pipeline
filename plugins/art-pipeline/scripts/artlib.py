@@ -29,7 +29,10 @@ DEFAULT_PRODUCTION = DEFAULT_GLOBS + [
     "*/art/*", "*/audio/*", "*/sound/*", "*/sounds/*", "*/sfx/*", "*/music/*", "*/textures/*",
     "*/sprites/*", "*/icons/*", "*/vfx/*", "*/particles/*", "*/shaders/*", "*/materials/*",
     "*/animations/*", "*/models/*", "*/fonts/*"]
-DEFAULT_PRODUCERS = [r"(^|[\s/;&|(])blender(\.exe)?(\s|$)"]
+# Forma counts as a producer only when it writes a file (--out, --render, --draw), so `forma spec`, `forma lint`
+# and a bare `forma eval --strict` dry run name no item, are not refused and spend no build budget.
+DEFAULT_PRODUCERS = [r"(^|[\s/;&|(])blender(\.exe)?(\s|$)",
+                     r"(^|[\s/;&|(])(forma|forma-3d)(\.exe)?\s+eval\b[^;&|\n]*\s--(out|render|draw)\b"]
 KINDS = ("animation", "model", "rig", "vfx", "sfx", "music", "texture", "sprite", "ui", "other")
 AUDIO_KINDS = ("sfx", "music")
 # Art-gated files that are the code or data an asset is made FROM, not the asset: writing them
