@@ -20,7 +20,7 @@ section,.stack{display:flex;flex-direction:column;gap:10px}
 .done{color:var(--done)}.newc{color:var(--new)}
 .sug{border-left:3px solid var(--accent)}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;min-width:520px;width:100%}
+table{border-collapse:collapse;width:100%}
 th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
 th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 svg{max-width:100%;height:auto;display:block}
@@ -48,48 +48,55 @@ input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--ac
   <h2>What already exists</h2>
   <div class="card"><p><b class="done">Reused:</b> the gate already accepts any image file under <code>docs/art/reference/</code> with a <code>source</code> of at least 10 characters and a <code>shows</code> line (<code>artlib.py</code>, <code>_check_part</code>). A generated image passes that check today.</p></div>
   <div class="card"><p><b class="done">Reused:</b> animation <code>key_poses</code> already point at a reference image, so a generated pose image slots in unchanged.</p></div>
-  <div class="card"><p><b class="newc">Gap:</b> <code>spec-template.md</code> says reference is "made by someone else". That sentence is what blocks generated images, and it is the only wording the addendum changes.</p></div>
+  <div class="card"><p><b class="newc">Gap:</b> <code>spec-template.md</code> says reference is "made by someone else". That sentence blocks generated images. The same "real-world" rule is also worded in <code>artlib.py</code> line 757 and in four skill files; step 1 below changes all of them.</p></div>
 </section>
 
 <section data-basic="picture">
   <h2>How it works</h2>
-  <svg viewBox="0 0 700 110" role="img" aria-label="Flow: asset description, view prompts, Google image model, reference folder, review sheet">
-    <rect class="b" x="4" y="30" width="120" height="50" rx="5"/><text x="64" y="52" text-anchor="middle">Asset</text><text x="64" y="68" text-anchor="middle">description</text>
-    <rect class="b" x="152" y="30" width="120" height="50" rx="5"/><text x="212" y="52" text-anchor="middle">One prompt</text><text x="212" y="68" text-anchor="middle">per view</text>
-    <rect class="n" x="300" y="30" width="120" height="50" rx="5"/><text x="360" y="52" text-anchor="middle">Google image</text><text x="360" y="68" text-anchor="middle">model (new)</text>
-    <rect class="b" x="448" y="30" width="110" height="50" rx="5"/><text x="503" y="52" text-anchor="middle">reference/</text><text x="503" y="68" text-anchor="middle">+ prompt files</text>
-    <rect class="b" x="586" y="30" width="110" height="50" rx="5"/><text x="641" y="52" text-anchor="middle">Review sheet</text><text x="641" y="68" text-anchor="middle">GENERATED badge</text>
-    <path d="M124 55H152M272 55H300M420 55H448M558 55H586"/>
+  <svg viewBox="0 0 300 330" role="img" aria-label="Flow, top to bottom: asset description, one prompt per view, Google image model, reference folder with prompt files, spec entries and gate check, review sheet">
+    <g font-size="13">
+    <rect class="b" x="40" y="4" width="220" height="38" rx="5"/><text x="150" y="28" text-anchor="middle">Asset description</text>
+    <rect class="b" x="40" y="58" width="220" height="38" rx="5"/><text x="150" y="82" text-anchor="middle">One prompt per view</text>
+    <rect class="n" x="40" y="112" width="220" height="38" rx="5"/><text x="150" y="136" text-anchor="middle">Google image model (new)</text>
+    <rect class="b" x="40" y="166" width="220" height="38" rx="5"/><text x="150" y="190" text-anchor="middle">reference/ + prompt files</text>
+    <rect class="n" x="40" y="220" width="220" height="38" rx="5"/><text x="150" y="244" text-anchor="middle">Spec entries + gate check (new)</text>
+    <rect class="b" x="40" y="274" width="220" height="38" rx="5"/><text x="150" y="298" text-anchor="middle">Review sheet, GENERATED badge</text>
+    </g>
+    <path d="M150 42V58M150 96V112M150 150V166M150 204V220M150 258V274"/>
   </svg>
 </section>
 
 <section data-basic="change">
-  <h2>The addendum and the script</h2>
+  <h2>What changes</h2>
   <div class="scroll card"><table>
     <tr><th>Piece</th><th>Change</th></tr>
-    <tr><td>Criterion wording</td><td>Reference may be real-world or generated from a text prompt. The pipeline's own renders of the model still do not count.</td></tr>
-    <tr><td>Gate check</td><td>A <code>source</code> starting "generated:" needs its prompt file beside the image, or the spec fails.</td></tr>
+    <tr><td>Criterion wording</td><td>Reference may be real-world or generated from a text prompt (all files named above). The pipeline's own renders of the model still do not count.</td></tr>
+    <tr><td>Gate check</td><td>A <code>source</code> of the form "generated: &lt;model&gt;" needs <code>&lt;image&gt;.prompt.txt</code> beside the image, holding the full prompt, or the spec fails. Hand-added generated images must use that form.</td></tr>
     <tr><td>Review sheet</td><td>Generated images carry a GENERATED badge, so you always know which kind you approve.</td></tr>
-    <tr><td>New script</td><td><code>generate_reference.py</code> writes the images, the prompt files and the spec's reference entries.</td></tr>
+    <tr><td>Size</td><td>The script saves each image at 1024 px on the long side, so a full set stays under the 15 MB limit on embedded reference.</td></tr>
+    <tr><td>New script</td><td><code>generate_reference.py</code> writes the images, the prompt files and the spec's reference entries. It reads the key from <code>GEMINI_API_KEY</code> and never writes it to disk.</td></tr>
   </table></div>
 </section>
 
 <section>
   <h2>Three choices for you</h2>
   <div class="stack" data-basic="suggested">
-  <div class="card sug"><p><b>1. Sign-in method.</b> Suggested: a Google AI Studio API key, saved once through the session's secure credential form. A full Google-account sign-in cannot run inside a cloud session. A key is free to create; free-tier limits are unchecked.</p></div>
+  <div class="card sug"><p><b>1. Sign-in method.</b> Suggested: a Google AI Studio API key, saved once through the session's secure credential form. A full Google-account sign-in inside a cloud session: not found (unverified).</p><p>A key is free to create. Billing need and cost per asset are unchecked; I will check before the first run.</p></div>
   <div class="card sug"><p><b>2. Views.</b> Suggested: a default set of front, back, left, right, three-quarter and top, plus one image per key pose. The front image is passed to later views to keep the character the same (unverified). Alternative: you list views per asset.</p></div>
-  <div class="card sug"><p><b>3. Generated alone or with a real image.</b> Suggested: generated images may stand alone, as you said. Alternative: require one real image per part. Alone is faster; with a real image is safer for period accuracy.</p></div>
+  <div class="card sug"><p><b>3. Generated alone or with a real image.</b> Suggested: generated images may stand alone, as you asked. Alternative: require one real image per part. Alone is faster. With a real image is safer, because generated images can invent details such as uniform buttons.</p></div>
   </div>
 </section>
 
 <section data-basic="steps">
   <h2>Build steps after you approve</h2>
   <ol>
-    <li>Reword the reference criterion in <code>spec-template.md</code> and the <code>art-brief-spec</code> skill.</li>
-    <li>Add the prompt-file check and the GENERATED badge in <code>artlib.py</code>, with a test in <code>verify.py</code>.</li>
+    <li>Reword the reference criterion in <code>spec-template.md</code>, <code>artlib.py</code> line 757, the <code>art-brief-spec</code> and <code>art-pipeline</code> skills, <code>stages-0-3-8.md</code> and <code>model-build</code>.</li>
+    <li>Add the prompt-file check in <code>artlib.py</code>.</li>
+    <li>Add the GENERATED badge to the review sheet.</li>
+    <li>Add tests for both to <code>verify.py</code> and run it.</li>
     <li>Write <code>generate_reference.py</code>, with the model name as a setting, not code.</li>
-    <li>Ask you for the API key through the credential form, then run it on one real asset and show you the images.</li>
+    <li>Ask you for the API key through the credential form.</li>
+    <li>Run the script on the asset you name and show you the images.</li>
   </ol>
 </section>
 
@@ -98,6 +105,7 @@ input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--ac
   <ul class="check">
     <li><label><input type="checkbox"> I answered choices 1, 2 and 3.</label></li>
     <li><label><input type="checkbox"> I can create a Google AI Studio API key when asked.</label></li>
+    <li><label><input type="checkbox"> I accept the cost, or a cap of N images per run (I give N).</label></li>
     <li><label><input type="checkbox"> I name the first asset to generate views for.</label></li>
   </ul>
 </section>
