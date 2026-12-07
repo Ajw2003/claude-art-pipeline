@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- Generated reference for the art gate (branch `ajsagent/relaxed-franklin-e79b2r`): proposal page `docs/plans/generated-reference-proposal.html`, approved by aj (API key, default views, one real image required). Built: `artlib._check_part` accepts `generated: <model>` sources with a `.prompt.txt` beside them and still needs a real image per visual part; `sheet.py` badges GENERATED; `scripts/generate_reference.py`; addendum in `spec-template.md` and `art-brief-spec`. `verify.py` is 177 of 177. Deviation from the page: because a real image is still required, "real-world" stays correct in the other skill files, so only the template and `art-brief-spec` changed and the error text became "needs references". Not run: a real image request (no key yet); model name unverified.
 - Added Forma to the plugin on branch `AjsAgent/forma-plugin` (0.12.0, `CHANGELOG.md` Unreleased): skill `forma`, four commands under `plugins/art-pipeline/commands/`, and `forma eval` with an output flag as a default build tool (`scripts/artlib.py`). `verify.py` is 173 of 173; with the rule removed from a throwaway copy the new gate checks fail. Forma itself was not run: the sandbox refused `npx -y forma-3d`, so the first real run is `/art-pipeline:forma-setup` on aj's machine (Windows, Node present). Open: Unity cannot import `.glb` without a glTF package (glTFast), so `engine-import` still needs a glb or obj path decided; the preview sheet is Forma's own four views with no wireframe.
 
 ## 2026-12-06
