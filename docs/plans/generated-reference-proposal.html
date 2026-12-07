@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Generated reference views for the art gate</title>
+<meta name="house-rules-page" content="proposal">
+<style>
+:root{--bg:#f6f5f2;--fg:#1d2321;--mute:#5b6561;--card:#fff;--line:#d9d6cf;--accent:#1f6f5c;--done:#2f7d4f;--new:#9a5b00;--chip:#e9efec}
+@media (prefers-color-scheme:dark){:root{--bg:#141a18;--fg:#e8ece9;--mute:#9aa6a1;--card:#1c2421;--line:#2f3a36;--accent:#5fc3a7;--done:#7bd39a;--new:#e6b05a;--chip:#243029;color-scheme:dark}}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif;margin:0;padding:16px 16px 130px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font:600 26px/1.2 system-ui,sans-serif;margin:0}
+h2{font:600 18px/1.3 system-ui,sans-serif;margin:0 0 8px}
+p,li{margin:0;max-width:65ch}
+section,.stack{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.lead{font-size:17px;border-left:4px solid var(--accent);padding-left:12px}
+.tag{display:inline-block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:3px;background:var(--chip);color:var(--mute)}
+.done{color:var(--done)}.newc{color:var(--new)}
+.sug{border-left:3px solid var(--accent)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;min-width:520px;width:100%}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+svg{max-width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:12px system-ui,sans-serif}
+svg .b{fill:var(--card);stroke:var(--line)}svg .n{fill:var(--chip);stroke:var(--accent)}
+svg path{stroke:var(--accent);fill:none;stroke-width:1.5}
+ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+ul.check{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+ul.check label{display:flex;gap:10px;align-items:flex-start}
+input[type=checkbox]{margin-top:4px;width:18px;height:18px;accent-color:var(--accent)}
+#nextbox{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--accent);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+#nextbox p{max-width:760px;margin:0 auto}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <span class="tag">Proposal</span>
+  <h1>Generated reference views for the art gate</h1>
+</header>
+
+<p class="lead" data-basic="summary">The art gate will accept generated images as reference, and a new script will make one image per needed view of an asset with Google's image model. Three choices below need your answer.</p>
+
+<section data-basic="exists">
+  <h2>What already exists</h2>
+  <div class="card"><p><b class="done">Reused:</b> the gate already accepts any image file under <code>docs/art/reference/</code> with a <code>source</code> of at least 10 characters and a <code>shows</code> line (<code>artlib.py</code>, <code>_check_part</code>). A generated image passes that check today.</p></div>
+  <div class="card"><p><b class="done">Reused:</b> animation <code>key_poses</code> already point at a reference image, so a generated pose image slots in unchanged.</p></div>
+  <div class="card"><p><b class="newc">Gap:</b> <code>spec-template.md</code> says reference is "made by someone else". That sentence is what blocks generated images, and it is the only wording the addendum changes.</p></div>
+</section>
+
+<section data-basic="picture">
+  <h2>How it works</h2>
+  <svg viewBox="0 0 700 110" role="img" aria-label="Flow: asset description, view prompts, Google image model, reference folder, review sheet">
+    <rect class="b" x="4" y="30" width="120" height="50" rx="5"/><text x="64" y="52" text-anchor="middle">Asset</text><text x="64" y="68" text-anchor="middle">description</text>
+    <rect class="b" x="152" y="30" width="120" height="50" rx="5"/><text x="212" y="52" text-anchor="middle">One prompt</text><text x="212" y="68" text-anchor="middle">per view</text>
+    <rect class="n" x="300" y="30" width="120" height="50" rx="5"/><text x="360" y="52" text-anchor="middle">Google image</text><text x="360" y="68" text-anchor="middle">model (new)</text>
+    <rect class="b" x="448" y="30" width="110" height="50" rx="5"/><text x="503" y="52" text-anchor="middle">reference/</text><text x="503" y="68" text-anchor="middle">+ prompt files</text>
+    <rect class="b" x="586" y="30" width="110" height="50" rx="5"/><text x="641" y="52" text-anchor="middle">Review sheet</text><text x="641" y="68" text-anchor="middle">GENERATED badge</text>
+    <path d="M124 55H152M272 55H300M420 55H448M558 55H586"/>
+  </svg>
+</section>
+
+<section data-basic="change">
+  <h2>The addendum and the script</h2>
+  <div class="scroll card"><table>
+    <tr><th>Piece</th><th>Change</th></tr>
+    <tr><td>Criterion wording</td><td>Reference may be real-world or generated from a text prompt. The pipeline's own renders of the model still do not count.</td></tr>
+    <tr><td>Gate check</td><td>A <code>source</code> starting "generated:" needs its prompt file beside the image, or the spec fails.</td></tr>
+    <tr><td>Review sheet</td><td>Generated images carry a GENERATED badge, so you always know which kind you approve.</td></tr>
+    <tr><td>New script</td><td><code>generate_reference.py</code> writes the images, the prompt files and the spec's reference entries.</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Three choices for you</h2>
+  <div class="stack" data-basic="suggested">
+  <div class="card sug"><p><b>1. Sign-in method.</b> Suggested: a Google AI Studio API key, saved once through the session's secure credential form. A full Google-account sign-in cannot run inside a cloud session. A key is free to create; free-tier limits are unchecked.</p></div>
+  <div class="card sug"><p><b>2. Views.</b> Suggested: a default set of front, back, left, right, three-quarter and top, plus one image per key pose. The front image is passed to later views to keep the character the same (unverified). Alternative: you list views per asset.</p></div>
+  <div class="card sug"><p><b>3. Generated alone or with a real image.</b> Suggested: generated images may stand alone, as you said. Alternative: require one real image per part. Alone is faster; with a real image is safer for period accuracy.</p></div>
+  </div>
+</section>
+
+<section data-basic="steps">
+  <h2>Build steps after you approve</h2>
+  <ol>
+    <li>Reword the reference criterion in <code>spec-template.md</code> and the <code>art-brief-spec</code> skill.</li>
+    <li>Add the prompt-file check and the GENERATED badge in <code>artlib.py</code>, with a test in <code>verify.py</code>.</li>
+    <li>Write <code>generate_reference.py</code>, with the model name as a setting, not code.</li>
+    <li>Ask you for the API key through the credential form, then run it on one real asset and show you the images.</li>
+  </ol>
+</section>
+
+<section data-basic="checklist">
+  <h2>Your checklist</h2>
+  <ul class="check">
+    <li><label><input type="checkbox"> I answered choices 1, 2 and 3.</label></li>
+    <li><label><input type="checkbox"> I can create a Google AI Studio API key when asked.</label></li>
+    <li><label><input type="checkbox"> I name the first asset to generate views for.</label></li>
+  </ul>
+</section>
+</main>
+<div id="nextbox" data-basic="next"><p><b>Next step:</b> reply "approved" with your answers, for example "approved 1 key, 2 default, 3 alone", and name the first asset.</p></div>
+</body>
+</html>
